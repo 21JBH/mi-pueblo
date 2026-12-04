@@ -1,0 +1,28 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: mipueblo-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  api:
+    build: .
+    container_name: mipueblo-api
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATA_MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/mipueblo}
+      APP_JWT_SECRET: ${JWT_SECRET:-MiPuebloSuperSecretKey2026CambioEnProduccionMinimo32Chars!}
+      APP_ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@mipueblo.com}
+      APP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-MiPueblo2026!}
+      APP_CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4173,http://127.0.0.1:4173}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+
+volumes:
+  mongo_data:

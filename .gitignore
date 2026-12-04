@@ -1,0 +1,8 @@
+# Mi Pueblo — Reglas de Git
+.env
+backend/.env
+backend/target/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

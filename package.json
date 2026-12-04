@@ -1,0 +1,11 @@
+{
+  "name": "mi-pueblo",
+  "version": "1.0.0",
+  "description": "Mi Pueblo — Plataforma Web, Carta Digital Delivery, POS y OMS",
+  "private": true,
+  "scripts": {
+    "dev:frontend": "node scripts/serve-frontend.js",
+    "build:backend": "mvn -f backend/pom.xml clean package -DskipTests",
+    "dev:backend": "mvn -f backend/pom.xml spring-boot:run"
+  }
+}

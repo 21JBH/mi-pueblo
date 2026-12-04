@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Carta Digital &amp; Pedidos — Mi Pueblo</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/logo-mi-pueblo.jpg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Londrina+Solid:wght@400;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/menu.css" />
+  </head>
+  <body class="menu-app-body">
+    <div class="app-shell">
+      <!-- COLUMNA IZQUIERDA: HEADER + CATEGORÍAS + CATÁLOGO -->
+      <div class="catalog-column">
+        <header class="app-header">
+          <div class="app-header-top">
+            <a href="index.html" class="back-landing-link" title="Volver a la página principal">
+              <span>←</span>
+              <span class="back-text">Inicio</span>
+            </a>
+
+            <div class="app-brand-center">
+              <a href="menu.html" class="app-brand-wordmark" style="display:inline-flex;align-items:center;gap:0.55rem;justify-content:center">
+                <span class="menu-logo-ring" style="width:42px;height:42px;display:inline-block;flex-shrink:0">
+                  <img id="menu-brand-logo" src="assets/images/logo-mi-pueblo.jpg" alt="Mi Pueblo" />
+                </span>
+                <span data-brand="name">Mi Pueblo</span>
+              </a>
+              <div class="app-brand-sub">¡Bienvenido a nuestra Carta Digital!</div>
+            </div>
+
+            <button type="button" class="header-cart-btn" id="header-cart-btn">
+              <span>🛍️ CARRITO</span>
+              <span class="header-cart-badge" id="header-cart-badge">0</span>
+            </button>
+          </div>
+
+          <div class="app-search-wrap">
+            <span class="app-search-icon">🔍</span>
+            <input
+              type="text"
+              id="app-search-input"
+              class="app-search-input"
+              placeholder="Buscar en la carta..."
+              autocomplete="off"
+            />
+          </div>
+        </header>
+
+        <!-- Banner de solicitud pendiente (evita duplicados y permite actualizar) -->
+        <div class="pending-order-banner" id="pending-order-banner" style="display: none">
+          <div class="pending-banner-info">
+            <strong id="pending-banner-title">⏳ Tienes una solicitud pendiente (#ORD-0000)</strong>
+            <span id="pending-banner-sub">No puedes registrar otro pedido hasta que sea aceptado, pero puedes actualizarlo.</span>
+          </div>
+          <button type="button" class="pending-edit-btn" id="btn-edit-pending-order">
+            ✏️ Actualizar pedido
+          </button>
+        </div>
+
+        <!-- Barra horizontal de categorías -->
+        <nav class="category-bar" id="app-category-bar" aria-label="Categorías de la carta"></nav>
+
+        <!-- Catálogo de productos con scroll independiente -->
+        <main class="catalog-main">
+          <div class="catalog-heading-row">
+            <h2 id="catalog-heading-title">Toda la Carta</h2>
+            <span class="catalog-count" id="catalog-count">0 opciones</span>
+          </div>
+
+          <div class="products-grid" id="app-products-grid"></div>
+        </main>
+      </div>
+
+      <!-- Backdrop móvil para el carrito -->
+      <div class="cart-mobile-backdrop" id="cart-mobile-backdrop"></div>
+
+      <!-- COLUMNA DERECHA: SIDEBAR PERSISTENTE DE PEDIDO -->
+      <aside class="cart-sidebar" id="cart-sidebar" aria-label="Tu pedido">
+        <div class="cart-header">
+          <div>
+            <div class="cart-eyebrow">PEDIDO ONLINE</div>
+            <h2>Tu Pedido</h2>
+          </div>
+          <div style="display: flex; align-items: center; gap: 0.45rem">
+            <button
+              type="button"
+              class="clear-cart-btn"
+              id="clear-cart-btn"
+              style="display: none"
+            >
+              Vaciar carrito
+            </button>
+            <button
+              type="button"
+              class="cart-close-mobile"
+              id="cart-close-mobile"
+              aria-label="Cerrar carrito"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div class="cart-body" id="cart-body"></div>
+
+        <div class="cart-footer">
+          <div class="cart-row">
+            <span id="cart-subtotal-label">Subtotal (0 ítems):</span>
+            <strong id="cart-subtotal-val">S/ 0.00</strong>
+          </div>
+          <div class="cart-row total">
+            <span>Total a Pagar:</span>
+            <span id="cart-total-val">S/ 0.00</span>
+          </div>
+          <button type="button" class="checkout-wa-btn" id="open-summary-btn" disabled>
+            <span>💬 CONFIRMAR PEDIDO WHATSAPP</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- MODAL 1: PERSONALIZACIÓN DEL PRODUCTO -->
+    <div class="modal-overlay" id="product-modal" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-hero-wrap">
+          <button
+            type="button"
+            class="modal-close-floating"
+            id="product-modal-close"
+            aria-label="Cerrar detalle del plato"
+          >
+            ×
+          </button>
+          <img id="modal-product-img" src="" alt="" />
+        </div>
+
+        <div class="modal-scroll">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem">
+            <h1 class="modal-product-title" id="modal-product-title">Nombre del Plato</h1>
+            <strong id="modal-product-base-price" style="font-size: 1.05rem; white-space: nowrap">
+              S/ 0.00
+            </strong>
+          </div>
+          <p class="modal-product-desc" id="modal-product-desc"></p>
+
+          <!-- Sección Adicionales / Extras -->
+          <div class="modal-section" id="modal-extras-section">
+            <div class="modal-section-head">
+              <h3>Adicionales / Extras <span style="font-weight: 500; color: #78716c">(Opcional)</span></h3>
+            </div>
+            <p class="modal-section-sub">Suman a tu plato y se cobran por separado</p>
+            <div class="options-grid" id="modal-extras-grid"></div>
+          </div>
+
+          <!-- Sección Notas para cocina -->
+          <div class="modal-section">
+            <div class="modal-section-head">
+              <h3>
+                Notas especiales para cocina
+                <span style="font-weight: 500; color: #78716c">(Opcional)</span>
+              </h3>
+            </div>
+            <input
+              type="text"
+              id="modal-notes-input"
+              class="notes-input"
+              placeholder="Ej: Bien crocantes, sin ensalada, cremas aparte..."
+            />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <div class="modal-qty-pill">
+            <button type="button" id="modal-qty-minus" aria-label="Disminuir cantidad">−</button>
+            <strong id="modal-qty-val">1</strong>
+            <button type="button" id="modal-qty-plus" aria-label="Aumentar cantidad">+</button>
+          </div>
+          <button type="button" class="modal-submit-btn" id="modal-submit-btn">
+            <span class="modal-submit-label" id="modal-submit-label">AGREGAR</span>
+            <span class="modal-submit-price" id="modal-submit-price">S/ 0.00</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 2: RESUMEN DE PEDIDO DELIVERY, PAGO & CONFIRMACIÓN WHATSAPP -->
+    <div class="modal-overlay" id="summary-modal" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="summary-header">
+          <div>
+            <div class="cart-eyebrow">🛵 PEDIDO DELIVERY</div>
+            <h2 style="font-size: 1.35rem; font-weight: 800">Confirmar tu Pedido</h2>
+          </div>
+          <button
+            type="button"
+            class="summary-close-btn"
+            id="summary-modal-close"
+            aria-label="Cerrar resumen"
+          >
+            ×
+          </button>
+        </div>
+
+        <div class="modal-scroll">
+          <!-- Aviso si está actualizando solicitud pendiente -->
+          <div class="pending-modal-notice" id="pending-modal-notice" style="display: none"></div>
+
+          <!-- Lista de platos -->
+          <div id="summary-items-list"></div>
+
+          <!-- Formulario de datos Delivery -->
+          <div class="delivery-form-section">
+            <h3 class="delivery-sec-title">📍 Datos de Entrega (Delivery)</h3>
+            <div class="delivery-grid-2">
+              <div class="delivery-field">
+                <label for="dlv-name">Tu Nombre *</label>
+                <input
+                  type="text"
+                  id="dlv-name"
+                  class="notes-input"
+                  placeholder="Ej: Camila Rojas"
+                  autocomplete="name"
+                />
+              </div>
+              <div class="delivery-field">
+                <label for="dlv-phone">Tu Celular *</label>
+                <input
+                  type="tel"
+                  id="dlv-phone"
+                  class="notes-input"
+                  placeholder="Ej: 987 654 321"
+                  autocomplete="tel"
+                />
+              </div>
+            </div>
+            <div class="delivery-field">
+              <div class="delivery-address-head">
+                <label for="dlv-address" style="margin-bottom: 0">Dirección Exacta *</label>
+                <button type="button" class="gps-locate-btn" id="btn-use-gps">
+                  📍 Usar mi ubicación
+                </button>
+              </div>
+              <input
+                type="text"
+                id="dlv-address"
+                class="notes-input"
+                placeholder="Ej: Av. Larco 450, Dpto 302"
+                autocomplete="street-address"
+              />
+              <div class="gps-status-pill" id="gps-status-pill" style="display: none"></div>
+            </div>
+            <div class="delivery-field">
+              <label for="dlv-ref">Referencia (Opcional)</label>
+              <input
+                type="text"
+                id="dlv-ref"
+                class="notes-input"
+                placeholder="Ej: Frente al parque, tocar timbre 302"
+              />
+            </div>
+          </div>
+
+          <!-- Método de pago -->
+          <div class="delivery-form-section">
+            <h3 class="delivery-sec-title">💳 Método de Pago</h3>
+            <div class="delivery-pay-grid" id="dlv-pay-grid">
+              <button type="button" class="delivery-pay-btn active" data-dlv-pay="Transferencia (Nequi / Llave)">
+                <span>🏦</span>
+                <span>Transferencia</span>
+              </button>
+              <button type="button" class="delivery-pay-btn" data-dlv-pay="Efectivo">
+                <span>💵</span>
+                <span>Efectivo</span>
+              </button>
+            </div>
+
+            <div class="delivery-cash-box" id="dlv-transfer-note" style="background: #f5effa; border-color: rgba(88, 17, 122, 0.22)">
+              <div class="transfer-accounts-list">
+                <div class="transfer-account-row">
+                  <div>
+                    <span class="transfer-acc-label">💜 Nequi</span>
+                    <strong class="transfer-acc-val" id="dlv-nequi-val">300 000 0000</strong>
+                  </div>
+                  <button type="button" class="copy-acc-btn" data-copy-target="dlv-nequi-val">Copiar</button>
+                </div>
+                <div class="transfer-account-row">
+                  <div>
+                    <span class="transfer-acc-label">🔑 Llave</span>
+                    <strong class="transfer-acc-val" id="dlv-key-val">@mipueblo</strong>
+                  </div>
+                  <button type="button" class="copy-acc-btn" data-copy-target="dlv-key-val">Copiar</button>
+                </div>
+              </div>
+              <div style="font-size: 0.74rem; font-weight: 700; color: #1c0827; line-height: 1.4; margin-top: 0.55rem">
+                📲 <strong>Confirmación por WhatsApp:</strong> envíanos el comprobante de tu transferencia para confirmar y aceptar tu pedido en cocina.
+              </div>
+            </div>
+
+            <div class="delivery-cash-box" id="dlv-cash-box" style="display: none">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem">
+                <label for="dlv-cash-amount" style="font-size: 0.78rem; font-weight: 700">
+                  ¿Con cuánto pagas?
+                </label>
+                <input
+                  type="number"
+                  id="dlv-cash-amount"
+                  class="notes-input"
+                  style="width: 120px; height: 36px"
+                  min="0"
+                  step="1"
+                  placeholder="Ej: 100"
+                />
+              </div>
+              <div id="dlv-cash-change" style="font-size: 0.76rem; font-weight: 800; color: #059669; margin-top: 0.4rem">
+                Vuelto a llevar: S/ 0.00
+              </div>
+            </div>
+          </div>
+
+          <div class="delivery-error-msg" id="dlv-error-msg" style="display: none"></div>
+        </div>
+
+        <div class="cart-footer">
+          <div class="cart-row total" style="margin-bottom: 0.85rem">
+            <span>Total a Pagar:</span>
+            <span id="summary-total-val">S/ 0.00</span>
+          </div>
+          <button type="button" class="checkout-wa-btn" id="send-whatsapp-btn">
+            <span id="send-whatsapp-label">💬 CONFIRMAR TRANSFERENCIA POR WHATSAPP →</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="data/config.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/menu.js"></script>
+  </body>
+</html>

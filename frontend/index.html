@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mi Pueblo — Street Food</title>
+    <link rel="icon" type="image/jpeg" href="assets/images/logo-mi-pueblo.jpg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Londrina+Solid:wght@400;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/landing.css" />
+  </head>
+  <body class="landing-body">
+    <!-- Capa de partículas emoji al interactuar -->
+    <div id="emoji-burst-layer" aria-hidden="true"></div>
+
+    <!-- 1. NAVBAR -->
+    <header class="navbar-wrapper">
+      <nav class="navbar-container">
+        <a href="#hero" class="brand-logo">
+          <span class="brand-mark"><img src="assets/images/logo-mi-pueblo.jpg" alt="Mi Pueblo" /></span>
+          <span data-brand="name">Mi Pueblo</span>
+        </a>
+
+        <ul class="nav-links">
+          <li><a href="#about">Nosotros</a></li>
+          <li><a href="#specials">Especiales</a></li>
+          <li><a href="#menu">Menú</a></li>
+          <li><a href="#gallery">Galería</a></li>
+          <li><a href="#delivery">Delivery</a></li>
+          <li><a href="#location">Contacto</a></li>
+        </ul>
+
+        <div class="nav-right">
+          <a href="menu.html" class="nav-cta-pill">Pedir Ahora →</a>
+          <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Abrir menú">☰</button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Mobile Drawer -->
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <div class="mobile-drawer" id="mobile-drawer">
+      <a href="#about">Nosotros</a>
+      <a href="#specials">Especiales</a>
+      <a href="#menu">Menú</a>
+      <a href="#gallery">Galería</a>
+      <a href="#delivery">Delivery</a>
+      <a href="#location">Contacto</a>
+      <a href="menu.html" class="drawer-primary">Ver Carta Digital &amp; Pedir →</a>
+    </div>
+
+    <!-- 3. HERO SECTION -->
+    <section id="hero" class="hero-section">
+      <div class="container hero-stage">
+        <span class="hero-badge-pill badge-1">Crujiente</span>
+        <span class="hero-badge-pill badge-2">¡Al Minuto!</span>
+        <span class="hero-badge-pill badge-3">¡Sabor!</span>
+
+        <h1 class="display-heading hero-title split-text" data-site-text="heroTitle">
+          ENVUELTO EN SABOR
+        </h1>
+
+        <div class="hero-dish-carousel">
+          <button class="carousel-arrow" id="hero-prev" aria-label="Plato anterior">←</button>
+          <div class="hero-dish-frame">
+            <img
+              id="hero-dish-img"
+              class="hero-dish-img"
+              src="assets/images/burger-smash.jpg"
+              alt="Hamburguesa Doble Smash Mi Pueblo"
+            />
+          </div>
+          <button class="carousel-arrow" id="hero-next" aria-label="Siguiente plato">→</button>
+        </div>
+
+        <div class="hero-dish-meta" id="hero-dish-meta">
+          <strong id="hero-dish-tag">★ Más Pedida</strong>
+          <span>·</span>
+          <span id="hero-dish-name">Doble Smash Mi Pueblo</span>
+        </div>
+
+        <p class="hero-subtitle" id="hero-dish-caption" data-site-text="heroTagline">
+          Crujiente por fuera, irresistible por dentro. Porciones generosas preparadas al instante
+          con nuestras cremas artesanales.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#menu" class="btn-pill btn-pill-light">Ver Menú</a>
+          <a href="menu.html" class="btn-pill btn-pill-outline-amber">Pedir Online →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Torn Paper Divider: Dark -> Cream -->
+    <div class="torn-paper-divider" style="background: var(--color-purple-deep)">
+      <svg viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          fill="#fbf6ee"
+          d="M0,26 L45,16 L92,31 L148,14 L205,28 L268,12 L322,30 L385,15 L446,29 L510,10 L572,27 L638,14 L702,32 L768,12 L834,28 L900,15 L964,30 L1028,12 L1095,29 L1160,16 L1224,31 L1292,14 L1360,28 L1440,18 L1440,56 L0,56 Z"
+        ></path>
+      </svg>
+    </div>
+
+    <!-- 4. ABOUT SECTION -->
+    <section id="about" class="about-section light-section section-pad">
+      <div class="container about-grid">
+        <div class="about-collage scroll-reveal">
+          <div class="polaroid-card polaroid-1">
+            <img src="assets/images/burger-editorial.jpg" data-site-photo="about1" alt="Hamburguesa doble cheddar artesanal" />
+          </div>
+          <div class="polaroid-card polaroid-2">
+            <img src="assets/images/burger-crispy.jpg" data-site-photo="about2" alt="Hamburguesa crispy chicken" />
+          </div>
+          <div class="polaroid-card polaroid-3">
+            <img src="assets/images/lifestyle-feast.jpg" data-site-photo="about3" alt="Mesa callejera para compartir" />
+          </div>
+        </div>
+
+        <div class="about-copy scroll-reveal">
+          <span class="section-eyebrow" data-site-text="aboutBadge">Sabor con Actitud</span>
+          <h2 class="display-heading split-text" data-site-text="aboutTitle">SOBRE NOSOTROS</h2>
+          <p data-site-text="aboutP1">
+            Convertimos la comida callejera en una experiencia inolvidable, combinando ingredientes
+            frescos, doble fritura al minuto y presentaciones pensadas para disfrutar sin límites.
+          </p>
+          <p data-site-text="aboutP2">
+            Cada receta nace con identidad propia: porciones realmente generosas, proteínas
+            seleccionadas y nuestra barra de cremas artesanales de la casa.
+          </p>
+          <div style="margin-top: 1.75rem">
+            <a href="#specials" class="btn-pill btn-pill-dark">Conoce la Diferencia ↓</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. HOUSE SPECIALS -->
+    <section id="specials" class="specials-section light-section section-pad">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Los Favoritos</span>
+          <h2 class="display-heading section-title split-text">ESPECIALIDADES DE LA CASA</h2>
+          <p class="section-desc">
+            Nuestras creaciones estrella recién salidas de cocina, listas para disfrutar en salón o
+            en tu puerta.
+          </p>
+        </div>
+
+        <div class="specials-grid" id="specials-grid"></div>
+      </div>
+    </section>
+
+    <!-- Torn Paper Divider: Cream -> Dark -->
+    <div class="torn-paper-divider" style="background: var(--color-cream-bg)">
+      <svg viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          fill="#1c0827"
+          d="M0,18 L60,32 L124,14 L190,29 L255,12 L318,30 L382,15 L450,31 L516,14 L584,28 L652,11 L720,30 L788,16 L856,31 L924,13 L990,29 L1060,15 L1128,32 L1196,14 L1264,28 L1336,15 L1440,26 L1440,56 L0,56 Z"
+        ></path>
+      </svg>
+    </div>
+
+    <!-- 6. MENU TRANSITION BANNER -->
+    <section class="dark-section transition-banner">
+      <div class="container">
+        <span class="floating-mini-sticker">¡Irresistible!</span>
+        <h2 class="display-heading split-text" data-site-text="transitionBannerTitle">SABOR QUE HABLA FUERTE</h2>
+      </div>
+    </section>
+
+    <!-- 7. INTERACTIVE MENU PREVIEW -->
+    <section id="menu" class="menu-section dark-section section-pad">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Carta Oficial</span>
+          <h2 class="display-heading section-title split-text">NUESTRA CARTA</h2>
+          <p class="section-desc">
+            Explora nuestras categorías, busca tu antojo favorito y pasa directo a la Carta Digital
+            para personalizar cremas, extras y pedir en segundos.
+          </p>
+        </div>
+
+        <div class="menu-controls">
+          <div class="menu-search-box">
+            <input
+              type="text"
+              id="landing-menu-search"
+              placeholder="Buscar en la carta oficial (ej: alitas, box, queso)..."
+              autocomplete="off"
+            />
+            <button
+              type="button"
+              id="landing-search-clear"
+              class="search-clear-btn"
+              aria-label="Limpiar búsqueda"
+            >
+              ×
+            </button>
+          </div>
+
+          <div class="menu-tabs" id="landing-menu-tabs"></div>
+        </div>
+
+        <div class="menu-board scroll-reveal">
+          <div class="menu-items-grid" id="landing-menu-grid"></div>
+        </div>
+
+        <div class="menu-cta-banner scroll-reveal">
+          <div>
+            <h3>¿Quieres hacer tu pedido? Hazlo aquí</h3>
+            <p>Personaliza tus cremas gratis, añade extras y confirma directo por WhatsApp.</p>
+          </div>
+          <a href="menu.html" class="btn-pill btn-pill-light">Ver Carta Digital &amp; Pedir →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. KINETIC GIANT MARQUEE -->
+    <section class="kinetic-marquee-section dark-section" aria-hidden="true">
+      <div class="marquee-row row-left">
+        <div class="marquee-track">
+          <span>SABOR CON ACTITUD •</span>
+          <span>FAST DELIVERY •</span>
+          <span>FRESH DAILY •</span>
+          <span>CRUJIENTE AL MINUTO •</span>
+        </div>
+        <div class="marquee-track">
+          <span>SABOR CON ACTITUD •</span>
+          <span>FAST DELIVERY •</span>
+          <span>FRESH DAILY •</span>
+          <span>CRUJIENTE AL MINUTO •</span>
+        </div>
+      </div>
+      <div class="marquee-row row-right">
+        <div class="marquee-track">
+          <span>CREMAS ARTESANALES •</span>
+          <span>PORCIONES XL •</span>
+          <span>ABIERTO HASTA TARDE •</span>
+          <span>STREET FOOD REAL •</span>
+        </div>
+        <div class="marquee-track">
+          <span>CREMAS ARTESANALES •</span>
+          <span>PORCIONES XL •</span>
+          <span>ABIERTO HASTA TARDE •</span>
+          <span>STREET FOOD REAL •</span>
+        </div>
+      </div>
+      <div class="marquee-row row-left-alt">
+        <div class="marquee-track">
+          <span>PIDE ONLINE •</span>
+          <span>BOXES PARA COMPARTIR •</span>
+          <span>DOBLE CRUJIDO •</span>
+          <span>PIDE ONLINE •</span>
+        </div>
+        <div class="marquee-track">
+          <span>PIDE ONLINE •</span>
+          <span>BOXES PARA COMPARTIR •</span>
+          <span>DOBLE CRUJIDO •</span>
+          <span>PIDE ONLINE •</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. WHY WE'RE DIFFERENT -->
+    <section id="difference" class="difference-section dark-section section-pad">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Nuestro Sello</span>
+          <h2 class="display-heading section-title split-text">¿POR QUÉ SOMOS DIFERENTES?</h2>
+        </div>
+
+        <div class="difference-layout scroll-reveal">
+          <div class="diff-col">
+            <div class="diff-card">
+              <h3>PREPARACIÓN AL MOMENTO</h3>
+              <p>
+                Nada precalentado: freímos y armamos cada plato apenas entra tu pedido para que
+                llegue crocante y caliente.
+              </p>
+            </div>
+            <div class="diff-card">
+              <h3>PORCIONES GENEROSAS</h3>
+              <p>
+                Platos pensados para saciar de verdad, ideales tanto para un antojo individual como
+                para compartir en grupo.
+              </p>
+            </div>
+          </div>
+
+          <div class="torn-portrait-card">
+            <img src="assets/images/burger-editorial.jpg" data-site-photo="diffPortrait" alt="Hamburguesa artesanal Mi Pueblo" />
+          </div>
+
+          <div class="diff-col">
+            <div class="diff-card">
+              <h3>INGREDIENTES SELECCIONADOS</h3>
+              <p>
+                Papas frescas seleccionadas, cortes de pollo jugosos y embutidos premium en cada
+                receta.
+              </p>
+            </div>
+            <div class="diff-card">
+              <h3>VARIEDAD DE SALSAS Y CREMAS</h3>
+              <p>
+                9 cremas artesanales preparadas a diario para que combines sabores a tu estilo sin
+                costo adicional.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Torn Paper Divider: Dark -> Cream -->
+    <div class="torn-paper-divider" style="background: var(--color-purple-deep)">
+      <svg viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          fill="#fbf6ee"
+          d="M0,26 L45,16 L92,31 L148,14 L205,28 L268,12 L322,30 L385,15 L446,29 L510,10 L572,27 L638,14 L702,32 L768,12 L834,28 L900,15 L964,30 L1028,12 L1095,29 L1160,16 L1224,31 L1292,14 L1360,28 L1440,18 L1440,56 L0,56 Z"
+        ></path>
+      </svg>
+    </div>
+
+    <!-- 10. SOCIAL GALLERY -->
+    <section id="gallery" class="gallery-section light-section section-pad">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Comunidad</span>
+          <h2 class="display-heading section-title split-text">NUESTRO SABOR EN ACCIÓN</h2>
+          <p class="section-desc">
+            Etiquétanos en tus fotos y sé parte de nuestra comunidad amante del buen street food.
+          </p>
+        </div>
+      </div>
+
+      <div class="gallery-marquee-wrap">
+        <div class="gallery-track" id="gallery-track">
+          <div class="gallery-card">
+            <img src="assets/images/burger-editorial.jpg" alt="Hamburguesa doble cheddar" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/burger-smash.jpg" alt="Doble Smash Burger" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/burger-crispy.jpg" alt="Crispy Chicken Burger" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/dish-classic.jpg" alt="Galería plato 4" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/lifestyle-feast.jpg" alt="Galería plato 5" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/dish-wings.jpg" alt="Galería plato 6" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/dish-box.jpg" alt="Galería plato 7" />
+          </div>
+          <!-- Duplicado para loop infinito fluido -->
+          <div class="gallery-card">
+            <img src="assets/images/burger-editorial.jpg" alt="Hamburguesa doble cheddar" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/burger-smash.jpg" alt="Doble Smash Burger" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/burger-crispy.jpg" alt="Crispy Chicken Burger" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/dish-classic.jpg" alt="Galería plato 4" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/lifestyle-feast.jpg" alt="Galería plato 5" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/dish-wings.jpg" alt="Galería plato 6" />
+          </div>
+          <div class="gallery-card">
+            <img src="assets/images/dish-box.jpg" alt="Galería plato 7" />
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="community-box scroll-reveal">
+          <h3>ÚNETE A LA COMUNIDAD</h3>
+          <p>
+            Promociones semanales, lanzamientos y behind the scenes en
+            <strong data-brand="instagramHandle">@tumarca.oficial</strong>
+          </p>
+          <a
+            href="#"
+            target="_blank"
+            rel="noopener"
+            class="btn-pill btn-pill-light"
+            data-brand-href="instagramUrl"
+          >
+            Seguir en Instagram →
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. THIN TICKER -->
+    <div class="thin-gold-ticker" aria-hidden="true">
+      <div class="thin-ticker-track" id="thin-ticker-track"></div>
+    </div>
+
+    <!-- 12. DELIVERY CTA & CONTACT -->
+    <section id="delivery" class="connect-section dark-section section-pad">
+      <div class="container connect-grid">
+        <div class="connect-copy scroll-reveal">
+          <span class="section-eyebrow">Delivery &amp; Recojo</span>
+          <h2 class="display-heading split-text" data-site-text="deliveryTitle">PIDE EL AUTÉNTICO SABOR CALLEJERO</h2>
+          <p data-site-text="deliveryDesc">
+            Arma tu pedido desde nuestra Carta Digital interactiva, elige tus cremas y adicionales y
+            envíalo directo a nuestro WhatsApp en un clic.
+          </p>
+          <div class="connect-actions">
+            <a href="menu.html" class="btn-pill btn-pill-light">Haz tu pedido aquí →</a>
+            <a
+              href="#"
+              target="_blank"
+              rel="noopener"
+              id="landing-wa-direct"
+              class="btn-pill btn-pill-outline-amber"
+            >
+              Escríbenos por WhatsApp
+            </a>
+          </div>
+        </div>
+
+        <div class="contact-card scroll-reveal">
+          <h3>HABLEMOS</h3>
+          <ul class="contact-list">
+            <li>
+              <span class="contact-label">Dirección</span>
+              <span data-brand="address">Av. Principal 123, Tu Ciudad</span>
+            </li>
+            <li>
+              <span class="contact-label">Horario de Atención</span>
+              <span data-brand="hours">Lun a Dom · 5:00 PM – 12:00 AM</span>
+            </li>
+            <li>
+              <span class="contact-label">WhatsApp / Pedidos</span>
+              <span data-brand="phoneDisplay">+51 999 000 000</span>
+            </li>
+            <li>
+              <span class="contact-label">Correo</span>
+              <span data-brand="email">contacto@tumarca.com</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 13. FOOTER -->
+    <footer id="location" class="main-footer">
+      <div class="container">
+        <a href="#hero" class="brand-logo" style="justify-content: center">
+          <span class="brand-mark"><img src="assets/images/logo-mi-pueblo.jpg" alt="Mi Pueblo" /></span>
+          <span data-brand="name">Mi Pueblo</span>
+        </a>
+
+        <nav class="footer-nav-strip">
+          <a href="#hero">Inicio</a>
+          <a href="#about">Nosotros</a>
+          <a href="#specials">Especiales</a>
+          <a href="#menu">Carta</a>
+          <a href="#difference">Diferencia</a>
+          <a href="#gallery">Galería</a>
+          <a href="#delivery">Delivery</a>
+          <a href="menu.html">Pedir Online</a>
+          <a href="admin.html">Admin · POS/OMS</a>
+        </nav>
+
+        <div class="footer-socials">
+          <a href="#" target="_blank" rel="noopener" class="social-pill" data-brand-href="instagramUrl"
+            >Instagram</a
+          >
+          <a href="#" target="_blank" rel="noopener" class="social-pill" data-brand-href="tiktokUrl"
+            >TikTok</a
+          >
+          <a href="#" target="_blank" rel="noopener" class="social-pill" data-brand-href="facebookUrl"
+            >Facebook</a
+          >
+          <a href="menu.html" class="social-pill">Carta Digital</a>
+        </div>
+
+        <p class="footer-copy">
+          © <span id="footer-year">2026</span> <strong data-brand="name">TU MARCA</strong> · Todos
+          los derechos reservados.
+        </p>
+      </div>
+    </footer>
+
+    <!-- 14. FLOATING INTERACTIVE ASSISTANT WIDGET -->
+    <div class="assistant-widget">
+      <div class="assistant-bubble-hint" id="assistant-hint">
+        ¿Antojo de algo crujiente? ¡Pregúntame! 🍟
+      </div>
+      <button class="assistant-trigger" id="assistant-trigger" aria-label="Abrir asistente">
+        🤖
+        <span class="assistant-online-dot"></span>
+      </button>
+    </div>
+
+    <div class="assistant-modal" id="assistant-modal" role="dialog" aria-label="Asistente virtual">
+      <div class="assistant-header">
+        <div class="assistant-header-info">
+          <span style="font-size: 1.5rem">🤖</span>
+          <div>
+            <strong data-brand="assistantName">Max</strong>
+            <div style="font-size: 0.72rem; color: #c9bed1">En línea ahora</div>
+          </div>
+        </div>
+        <button class="assistant-close" id="assistant-close" aria-label="Cerrar chat">×</button>
+      </div>
+
+      <div class="assistant-messages" id="assistant-messages"></div>
+      <div class="assistant-quick-replies" id="assistant-quick-replies"></div>
+    </div>
+
+    <script src="data/config.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/landing.js"></script>
+  </body>
+</html>

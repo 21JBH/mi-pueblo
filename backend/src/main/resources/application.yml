@@ -1,0 +1,32 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: mipueblo-api
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/mipueblo}
+      auto-index-creation: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET:MiPuebloSuperSecretKey2026CambioEnProduccionMinimo32Chars!}
+    expiration-ms: 86400000 # 24 horas
+  cors:
+    allowed-origins: ${APP_CORS_ORIGINS:http://localhost:4173,http://127.0.0.1:4173}
+  admin:
+    email: ${APP_ADMIN_EMAIL:admin@mipueblo.com}
+    password: ${APP_ADMIN_PASSWORD:MiPueblo2026!}
+  cloudinary:
+    url: ${CLOUDINARY_URL:}
