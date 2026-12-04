@@ -43,7 +43,7 @@
       }
       tapTimer = setTimeout(() => {
         tapCount = 0;
-      }, 900);
+      }, 1800);
     });
   }
   const nequiEl = document.getElementById("dlv-nequi-val");

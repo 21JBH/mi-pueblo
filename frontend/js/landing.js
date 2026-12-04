@@ -60,7 +60,7 @@
           window.scrollTo({ top: 0, behavior: "smooth" });
         }
         tapCount = 0;
-      }, 650);
+      }, 1800);
     });
   });
 
