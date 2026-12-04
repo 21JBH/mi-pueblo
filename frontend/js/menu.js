@@ -26,6 +26,26 @@
   if (subEl && brand.menuSubtitle) subEl.textContent = brand.menuSubtitle;
   const menuLogo = document.getElementById("menu-brand-logo");
   if (menuLogo && brand.logoUrl) menuLogo.src = brand.logoUrl;
+
+  // Acceso oculto a Administrador: 5 clics rápidos en el logo de la Carta Digital
+  const menuWordmark = document.querySelector(".app-brand-wordmark");
+  if (menuWordmark) {
+    let tapCount = 0;
+    let tapTimer = null;
+    menuWordmark.addEventListener("click", (e) => {
+      e.preventDefault();
+      tapCount++;
+      clearTimeout(tapTimer);
+      if (tapCount >= 5) {
+        tapCount = 0;
+        window.location.href = "admin.html";
+        return;
+      }
+      tapTimer = setTimeout(() => {
+        tapCount = 0;
+      }, 900);
+    });
+  }
   const nequiEl = document.getElementById("dlv-nequi-val");
   if (nequiEl) nequiEl.textContent = brand.nequiNumber || "300 000 0000";
   const keyEl = document.getElementById("dlv-key-val");

@@ -42,6 +42,28 @@
     }
   });
 
+  // Acceso oculto a Administrador: 5 clics rápidos en el logo
+  document.querySelectorAll(".brand-logo").forEach((logoEl) => {
+    let tapCount = 0;
+    let tapTimer = null;
+    logoEl.addEventListener("click", (e) => {
+      e.preventDefault();
+      tapCount++;
+      clearTimeout(tapTimer);
+      if (tapCount >= 5) {
+        tapCount = 0;
+        window.location.href = "admin.html";
+        return;
+      }
+      tapTimer = setTimeout(() => {
+        if (tapCount === 1) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        tapCount = 0;
+      }, 650);
+    });
+  });
+
   // Fondo de sección Delivery
   const deliverySec = document.getElementById("delivery");
   if (deliverySec && site.photos?.deliveryBg) {
