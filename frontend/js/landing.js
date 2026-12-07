@@ -368,9 +368,9 @@
     assistantModal.classList.remove("open");
   });
 
-  /* --- 9. Emoji Burst Micro-Interaction --- */
+  /* --- 9. Emoji Burst Micro-Interaction (solo estrellas y fuego) --- */
   const burstLayer = document.getElementById("emoji-burst-layer");
-  const burstEmojis = ["🍟", "🔥", "🍗", "✨", "🧀"];
+  const burstEmojis = ["✨", "🔥"];
 
   function spawnEmojiBurst(x, y) {
     if (!burstLayer) return;

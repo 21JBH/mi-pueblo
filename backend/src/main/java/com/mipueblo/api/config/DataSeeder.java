@@ -71,9 +71,9 @@ public class DataSeeder implements CommandLineRunner {
       cfg.setBrand(brand);
       if (cfg.getTheme() == null || cfg.getTheme().isEmpty()) {
         cfg.setTheme(Map.of(
-            "purpleDeep", "#1c0827",
-            "gold", "#ffb800",
-            "creamBg", "#fbf6ee"));
+            "purpleDeep", "#000000",
+            "gold", "#3b00ff",
+            "creamBg", "#f7f3eb"));
       }
       configRepo.save(cfg);
     }

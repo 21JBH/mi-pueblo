@@ -25,7 +25,7 @@
   /* --- Hidratar marca y tema --- */
   if (store) store.applyThemeColors();
   const brand = getLiveBrand();
-  document.title = `Carta Digital & Pedidos — ${brand.name}`;
+  document.title = `Delivery & Pedidos — ${brand.name}`;
   document.querySelectorAll("[data-brand]").forEach((el) => {
     const key = el.getAttribute("data-brand");
     if (brand[key]) el.textContent = brand[key];
@@ -84,6 +84,7 @@
   const clearCartBtn = document.getElementById("clear-cart-btn");
   const subtotalLabel = document.getElementById("cart-subtotal-label");
   const subtotalVal = document.getElementById("cart-subtotal-val");
+  const deliveryVal = document.getElementById("cart-delivery-val");
   const totalVal = document.getElementById("cart-total-val");
   const openSummaryBtn = document.getElementById("open-summary-btn");
 
@@ -105,12 +106,16 @@
   // Modal Resumen & Delivery
   const summaryModal = document.getElementById("summary-modal");
   const summaryList = document.getElementById("summary-items-list");
+  const summarySubtotalVal = document.getElementById("summary-subtotal-val");
+  const summaryDeliveryVal = document.getElementById("summary-delivery-val");
   const summaryTotalVal = document.getElementById("summary-total-val");
   const sendWaBtn = document.getElementById("send-whatsapp-btn");
   const dlvNameInput = document.getElementById("dlv-name");
   const dlvPhoneInput = document.getElementById("dlv-phone");
   const dlvAddressInput = document.getElementById("dlv-address");
   const dlvRefInput = document.getElementById("dlv-ref");
+  const dlvAddressFields = document.getElementById("dlv-address-fields");
+  const dlvDataHeading = document.getElementById("dlv-data-heading");
   const dlvCashBox = document.getElementById("dlv-cash-box");
   const dlvTransferNote = document.getElementById("dlv-transfer-note");
   const dlvCashAmount = document.getElementById("dlv-cash-amount");
@@ -124,6 +129,7 @@
   const btnEditPending = document.getElementById("btn-edit-pending-order");
   const pendingModalNotice = document.getElementById("pending-modal-notice");
 
+  let selectedDeliveryMode = "Delivery"; // "Delivery" | "Para llevar"
   let selectedDeliveryPay = "Transferencia (Nequi / Llave)";
   let deliveryGpsUrl = "";
 
@@ -152,8 +158,8 @@
     }
     if (openSummaryBtn) {
       openSummaryBtn.innerHTML = pending
-        ? `<span>🔄 ACTUALIZAR PEDIDO (${pending.id})</span>`
-        : `<span>💬 CONFIRMAR PEDIDO WHATSAPP</span>`;
+        ? `<span>🔄 ACTUALIZAR DELIVERY (${pending.id})</span>`
+        : `<span>🛵 CONFIRMAR DELIVERY WHATSAPP</span>`;
     }
   }
 
@@ -187,7 +193,9 @@
 
     renderCart();
     renderCatalog();
-    toggleMobileCart(true);
+    if (window.innerWidth <= 1024) {
+      toggleMobileCart(true);
+    }
   }
 
   btnEditPending?.addEventListener("click", loadPendingOrderForEdit);
@@ -453,14 +461,22 @@
   });
 
   /* --- 4. Renderizado del Carrito --- */
+  function getDeliveryFee() {
+    const fee = Number(getLiveBrand().deliveryFee);
+    return Number.isFinite(fee) && fee >= 0 ? fee : 3000;
+  }
+
   function getCartTotals() {
     const itemsCount = cart.reduce((acc, item) => acc + item.qty, 0);
-    const total = cart.reduce((acc, item) => acc + item.unitPrice * item.qty, 0);
-    return { itemsCount, total };
+    const subtotal = cart.reduce((acc, item) => acc + item.unitPrice * item.qty, 0);
+    const deliveryFee =
+      itemsCount > 0 && selectedDeliveryMode === "Delivery" ? getDeliveryFee() : 0;
+    const total = subtotal + deliveryFee;
+    return { itemsCount, subtotal, deliveryFee, total };
   }
 
   function renderCart(popBadge = false) {
-    const { itemsCount, total } = getCartTotals();
+    const { itemsCount, subtotal, deliveryFee, total } = getCartTotals();
 
     headerCartBadge.textContent = String(itemsCount);
     headerCartBtn.classList.toggle("has-items", itemsCount > 0);
@@ -471,7 +487,11 @@
     }
 
     subtotalLabel.textContent = `Subtotal (${itemsCount} ${itemsCount === 1 ? "ítem" : "ítems"}):`;
-    subtotalVal.textContent = formatMoney(total);
+    subtotalVal.textContent = formatMoney(subtotal);
+    if (deliveryVal) {
+      deliveryVal.textContent =
+        selectedDeliveryMode === "Delivery" ? formatMoney(getDeliveryFee()) : "$ 0 (Recoger)";
+    }
     totalVal.textContent = formatMoney(total);
     openSummaryBtn.disabled = itemsCount === 0;
     clearCartBtn.style.display = itemsCount > 0 ? "inline-block" : "none";
@@ -564,7 +584,12 @@
 
   /* --- Mobile Cart Drawer Toggle --- */
   function toggleMobileCart(force) {
-    const open = typeof force === "boolean" ? force : !cartSidebar.classList.contains("mobile-open");
+    const isMobile = window.innerWidth <= 1024;
+    const open = isMobile
+      ? typeof force === "boolean"
+        ? force
+        : !cartSidebar.classList.contains("mobile-open")
+      : false;
     cartSidebar.classList.toggle("mobile-open", open);
     cartBackdrop.classList.toggle("open", open);
   }
@@ -575,7 +600,9 @@
 
   /* --- 5. Modal Resumen & Checkout WhatsApp --- */
   function renderSummaryModal() {
-    const { total } = getCartTotals();
+    const { subtotal, deliveryFee, total } = getCartTotals();
+    if (summarySubtotalVal) summarySubtotalVal.textContent = formatMoney(subtotal);
+    if (summaryDeliveryVal) summaryDeliveryVal.textContent = formatMoney(deliveryFee);
     summaryTotalVal.textContent = formatMoney(total);
 
     if (cart.length === 0) {
@@ -657,6 +684,29 @@
     const change = Math.max(0, paid - total);
     dlvCashChange.textContent = `Vuelto a llevar: ${formatMoney(change)}`;
   }
+
+  function syncDeliveryModeUI() {
+    const isDelivery = selectedDeliveryMode === "Delivery";
+    if (dlvAddressFields) dlvAddressFields.style.display = isDelivery ? "block" : "none";
+    if (dlvDataHeading) {
+      dlvDataHeading.textContent = isDelivery
+        ? "📍 Datos de Entrega (Domicilio)"
+        : "🏪 Datos para Recoger en el Punto";
+    }
+    renderCart();
+    renderSummaryModal();
+    updateDeliveryCashChange();
+  }
+
+  document.querySelectorAll("#dlv-mode-grid [data-dlv-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedDeliveryMode = btn.dataset.dlvMode;
+      document.querySelectorAll("#dlv-mode-grid [data-dlv-mode]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      syncDeliveryModeUI();
+    });
+  });
 
   document.querySelectorAll("#dlv-pay-grid [data-dlv-pay]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -759,6 +809,44 @@
     );
   });
 
+  const checkoutStep1El = document.getElementById("checkout-step-1");
+  const checkoutStep2El = document.getElementById("checkout-step-2");
+  const checkoutNextBtn = document.getElementById("checkout-next-btn");
+  const checkoutBackBtn = document.getElementById("checkout-back-btn");
+  const checkoutStep2Actions = document.getElementById("checkout-step2-actions");
+  const checkoutStepEyebrow = document.getElementById("checkout-step-eyebrow");
+  const checkoutStepTitle = document.getElementById("checkout-step-title");
+  const summaryModalScroll = document.getElementById("summary-modal-scroll");
+  let checkoutStep = 1;
+
+  function setCheckoutStep(step) {
+    checkoutStep = step === 2 ? 2 : 1;
+    if (checkoutStep1El) checkoutStep1El.style.display = checkoutStep === 1 ? "block" : "none";
+    if (checkoutStep2El) checkoutStep2El.style.display = checkoutStep === 2 ? "block" : "none";
+    if (checkoutNextBtn) checkoutNextBtn.style.display = checkoutStep === 1 ? "flex" : "none";
+    if (checkoutStep2Actions) checkoutStep2Actions.style.display = checkoutStep === 2 ? "flex" : "none";
+    if (checkoutStepEyebrow) {
+      checkoutStepEyebrow.textContent =
+        checkoutStep === 1 ? "🛵 PASO 1 DE 2 · TU PEDIDO" : "💳 PASO 2 DE 2 · DATOS Y PAGO";
+    }
+    if (checkoutStepTitle) {
+      checkoutStepTitle.textContent =
+        checkoutStep === 1 ? "Revisa tu Pedido" : "Datos de Entrega y Pago";
+    }
+    document.querySelectorAll("[data-step-nav]").forEach((btn) => {
+      const n = Number(btn.dataset.stepNav);
+      btn.classList.toggle("active", n === checkoutStep);
+      btn.classList.toggle("done", n < checkoutStep);
+    });
+    if (summaryModalScroll) summaryModalScroll.scrollTop = 0;
+  }
+
+  checkoutNextBtn?.addEventListener("click", () => setCheckoutStep(2));
+  checkoutBackBtn?.addEventListener("click", () => setCheckoutStep(1));
+  document.querySelectorAll("[data-step-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => setCheckoutStep(Number(btn.dataset.stepNav)));
+  });
+
   openSummaryBtn.addEventListener("click", () => {
     toggleMobileCart(false);
     if (dlvErrorMsg) dlvErrorMsg.style.display = "none";
@@ -773,15 +861,16 @@
     }
     if (sendWaLabel) {
       if (pending) {
-        sendWaLabel.textContent = `🔄 ACTUALIZAR ${pending.id} Y ENVIAR POR WHATSAPP →`;
+        sendWaLabel.textContent = `🔄 ACTUALIZAR ${pending.id} POR WHATSAPP →`;
       } else {
         sendWaLabel.textContent = selectedDeliveryPay.startsWith("Transferencia")
-          ? "💬 CONFIRMAR TRANSFERENCIA POR WHATSAPP →"
-          : "💬 CONFIRMAR PEDIDO POR WHATSAPP →";
+          ? "💬 CONFIRMAR TRANSFERENCIA →"
+          : "💬 CONFIRMAR PEDIDO →";
       }
     }
     renderSummaryModal();
     updateDeliveryCashChange();
+    setCheckoutStep(1);
     summaryModal.classList.add("open");
   });
 
@@ -793,8 +882,9 @@
     if (e.target === summaryModal) summaryModal.classList.remove("open");
   });
 
+  let isSubmittingOrder = false;
   sendWaBtn.addEventListener("click", async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || isSubmittingOrder) return;
 
     const customerName = (dlvNameInput?.value.trim() || "").slice(0, 80);
     const rawPhone = dlvPhoneInput?.value.trim() || "";
@@ -810,6 +900,7 @@
       focusEl?.focus();
     };
 
+    const isDelivery = selectedDeliveryMode === "Delivery";
     if (customerName.length < 3) {
       showValidationError("Ingresa tu nombre completo (mínimo 3 letras).", dlvNameInput);
       return;
@@ -818,12 +909,12 @@
       showValidationError("Ingresa un número de celular válido de exactamente 10 dígitos (ej: 3004567890).", dlvPhoneInput);
       return;
     }
-    if (address.length < 6) {
-      showValidationError("Ingresa una dirección exacta más detallada para el delivery.", dlvAddressInput);
+    if (isDelivery && address.length < 6) {
+      showValidationError("Ingresa una dirección exacta más detallada para el domicilio.", dlvAddressInput);
       return;
     }
 
-    const { total } = getCartTotals();
+    const { subtotal, deliveryFee, total } = getCartTotals();
     const rawCashVal = dlvCashAmount?.value.trim() || "";
     const cashPaid =
       selectedDeliveryPay === "Efectivo"
@@ -845,46 +936,58 @@
     const customerPhone = phoneDigits;
     const liveBrand = getLiveBrand();
     const cashChange = Math.max(0, cashPaid - total);
-    const fullAddress = reference ? `${address} (Ref: ${reference})` : address;
+    const fullAddress = isDelivery
+      ? reference
+        ? `${address} (Ref: ${reference})`
+        : address
+      : "Paso a recoger al punto";
 
-    // Registrar o actualizar solicitud Delivery pendiente en el OMS (evita duplicados)
+    // Registrar o actualizar solicitud pendiente en el OMS (evita duplicados)
+    isSubmittingOrder = true;
+    sendWaBtn.disabled = true;
     let orderCode = "";
     const existingPending = getActivePendingOrder();
     const isUpdate = Boolean(existingPending);
-    if (store) {
-      const orderPayload = {
-        source: "Carta Digital",
-        serviceType: "Delivery",
-        tableOrAddress: fullAddress,
-        customerName: `${customerName} (${customerPhone})`,
-        paymentMethod: selectedDeliveryPay,
-        status: "nuevo",
-        items: JSON.parse(JSON.stringify(cart)),
-        total,
-        cashReceived: cashPaid,
-        notes: reference,
-      };
+    try {
+      if (store) {
+        const orderPayload = {
+          source: "Carta Digital",
+          serviceType: isDelivery ? "Delivery" : "Para llevar",
+          tableOrAddress: fullAddress,
+          customerName: `${customerName} (${customerPhone})`,
+          paymentMethod: selectedDeliveryPay,
+          status: "nuevo",
+          items: JSON.parse(JSON.stringify(cart)),
+          total,
+          cashReceived: cashPaid,
+          notes: isDelivery ? reference : "Paso a recoger al punto",
+        };
 
-      const savedOrder = await store.submitPublicOrder(
-        { ...orderPayload, gpsUrl: deliveryGpsUrl, customerPhone },
-        existingPending ? existingPending.id : null
-      );
-      orderCode = savedOrder ? savedOrder.id : existingPending?.id || "";
-      if (!existingPending && orderCode) {
-        localStorage.setItem(PENDING_ORDER_KEY, orderCode);
+        const savedOrder = await store.submitPublicOrder(
+          { ...orderPayload, gpsUrl: isDelivery ? deliveryGpsUrl : "", customerPhone },
+          existingPending ? existingPending.id : null
+        );
+        orderCode = savedOrder ? savedOrder.id : existingPending?.id || "";
+        if (!existingPending && orderCode) {
+          localStorage.setItem(PENDING_ORDER_KEY, orderCode);
+        }
       }
+    } finally {
+      isSubmittingOrder = false;
+      sendWaBtn.disabled = false;
     }
 
+    const modeTitle = isDelivery ? "DOMICILIO" : "PASO A RECOGER AL PUNTO";
     const lines = [
       isUpdate
-        ? `🔄 *ACTUALIZACIÓN DE PEDIDO DELIVERY — ${liveBrand.name}*`
-        : `🛵 *CONFIRMACIÓN DE PEDIDO DELIVERY — ${liveBrand.name}*`,
+        ? `🔄 *ACTUALIZACIÓN DE PEDIDO (${modeTitle}) — ${liveBrand.name}*`
+        : `${isDelivery ? "🛵" : "🏪"} *CONFIRMACIÓN DE PEDIDO (${modeTitle}) — ${liveBrand.name}*`,
       orderCode ? `📋 *Código:* ${orderCode}` : "",
       `👤 *Cliente:* ${customerName}`,
       `📱 *Celular:* ${customerPhone}`,
-      `📍 *Dirección:* ${address}`,
-      reference ? `🗺️ *Referencia:* ${reference}` : "",
-      deliveryGpsUrl ? `📌 *Google Maps:* ${deliveryGpsUrl}` : "",
+      isDelivery ? `📍 *Dirección:* ${address}` : `🏪 *Modalidad:* Paso a recoger al punto`,
+      isDelivery && reference ? `🗺️ *Referencia:* ${reference}` : "",
+      isDelivery && deliveryGpsUrl ? `📌 *Google Maps:* ${deliveryGpsUrl}` : "",
       `💳 *Método de Pago:* ${selectedDeliveryPay}`,
       selectedDeliveryPay.startsWith("Transferencia")
         ? `🧾 *Confirmación:* Adjunto comprobante de transferencia (Nequi / Llave) para confirmar y aceptar mi pedido.`
@@ -907,7 +1010,12 @@
       if (item.notes) lines.push(`   • Nota: ${item.notes}`);
     });
 
-    lines.push("", `💰 *Total a Pagar: ${formatMoney(total)}*`);
+    lines.push(
+      "",
+      `🧾 *Subtotal platos:* ${formatMoney(subtotal)}`,
+      `🛵 *Domicilio:* ${formatMoney(deliveryFee)}`,
+      `💰 *Total a Pagar: ${formatMoney(total)}*`
+    );
     const waUrl = `https://wa.me/${liveBrand.whatsappNumber}?text=${encodeURIComponent(
       lines.join("\n")
     )}`;

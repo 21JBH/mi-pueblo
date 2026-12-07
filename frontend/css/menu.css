@@ -899,6 +899,100 @@ body.menu-app-body {
   background: #321146;
 }
 
+/* Checkout 2-Step Indicator & Actions */
+.checkout-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.35rem;
+  border-bottom: 1px solid var(--color-stone-100);
+  background: var(--color-cream-bg);
+}
+
+.checkout-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 0.8rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-stone-200);
+  background: var(--color-white);
+  color: var(--color-stone-500);
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.checkout-step-pill .step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-stone-200);
+  color: var(--color-stone-700);
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.checkout-step-pill.active {
+  background: var(--color-purple-deep);
+  border-color: var(--color-purple-deep);
+  color: var(--color-white);
+}
+
+.checkout-step-pill.active .step-num {
+  background: var(--color-gold);
+  color: var(--color-white);
+}
+
+.checkout-step-pill.done {
+  border-color: #059669;
+  color: #059669;
+  background: #ecfdf5;
+}
+
+.checkout-step-pill.done .step-num {
+  background: #059669;
+  color: #ffffff;
+}
+
+.checkout-step-line {
+  flex: 1;
+  height: 2px;
+  background: var(--color-stone-200);
+  border-radius: 999px;
+}
+
+.checkout-step2-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.checkout-back-btn {
+  height: 52px;
+  padding: 0 1.05rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-stone-200);
+  background: var(--color-white);
+  color: var(--color-purple-deep);
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.checkout-back-btn:hover {
+  background: var(--color-stone-100);
+}
+
+.checkout-step2-actions .checkout-wa-btn {
+  flex: 1;
+}
+
 .modal-submit-btn:active {
   transform: scale(0.97);
 }

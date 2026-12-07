@@ -381,7 +381,9 @@
   ];
 
   function renderOms() {
-    const deliveryOrders = store.getOrders().filter((o) => o.serviceType === "Delivery");
+    const deliveryOrders = store
+      .getOrders()
+      .filter((o) => o.serviceType === "Delivery" || o.source === "Carta Digital");
     const pendingCount = deliveryOrders.filter((o) => o.status === "nuevo").length;
     const badge = document.getElementById("oms-pending-badge");
     badge.textContent = String(pendingCount);
@@ -574,7 +576,10 @@
             </button>
           </td>
           <td>
-            <button type="button" class="btn-secondary" style="height:30px;padding:0 0.65rem;font-size:0.74rem" data-edit-prod="${p.id}">Editar</button>
+            <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap">
+              <button type="button" class="btn-secondary" style="height:30px;padding:0 0.65rem;font-size:0.74rem" data-edit-prod="${p.id}">Editar</button>
+              <button type="button" class="btn-secondary" style="height:30px;padding:0 0.65rem;font-size:0.74rem;color:#dc2626;border-color:#fecaca;background:#fef2f2" data-delete-prod="${p.id}">Eliminar</button>
+            </div>
           </td>
         </tr>
       `
@@ -593,6 +598,17 @@
       btn.addEventListener("click", () => {
         const prod = store.getProducts().find((p) => p.id === btn.dataset.editProd);
         if (prod) openProductFormModal(prod);
+      });
+    });
+
+    tbody.querySelectorAll("[data-delete-prod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const prod = store.getProducts().find((p) => p.id === btn.dataset.deleteProd);
+        if (!prod) return;
+        if (!window.confirm(`¿Seguro que deseas eliminar "${prod.name}" del catálogo?`)) return;
+        store.deleteProduct(prod.id);
+        renderAll();
+        showToast(`🗑️ "${prod.name}" eliminado del catálogo`);
       });
     });
   }

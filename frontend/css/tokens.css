@@ -2,18 +2,18 @@
    DESIGN TOKENS COMPARTIDOS — PLANTILLA DUAL (LANDING + CARTA DIGITAL)
    ========================================================================== */
 :root {
-  /* Paleta Oscura (Púrpura Profundo) */
-  --color-purple-deep: #1c0827;
-  --color-purple-rich: #2c0e3a;
-  --color-purple-surface: #3a134d;
-  --color-purple-light: #5a2369;
-  --color-purple-focus: #58117a;
+  /* Paleta Oscura (Principal) */
+  --color-purple-deep: #000000;
+  --color-purple-rich: #111114;
+  --color-purple-surface: #1c1c22;
+  --color-purple-light: #2d2d38;
+  --color-purple-focus: #3b00ff;
 
   /* Paleta Clara (Crema Editorial) */
-  --color-cream-bg: #fbf6ee;
-  --color-cream-surface: #f4ede1;
-  --color-cream-card: #ede3d2;
-  --color-cream-nav: #ffefd9;
+  --color-cream-bg: #f7f3eb;
+  --color-cream-surface: #efe9de;
+  --color-cream-card: #e5ddd0;
+  --color-cream-nav: #ffffff;
 
   /* Paleta Commerce (Carta Digital) */
   --color-app-bg: #faf8fc;
@@ -26,10 +26,10 @@
   --color-stone-600: #57534e;
 
   /* Acentos */
-  --color-gold: #ffb800;
-  --color-gold-hover: #e0a200;
-  --color-gold-soft: rgba(255, 184, 0, 0.15);
-  --color-amber-hot: #ffa200;
+  --color-gold: #3b00ff;
+  --color-gold-hover: #2e00cc;
+  --color-gold-soft: rgba(59, 0, 255, 0.16);
+  --color-amber-hot: #3b00ff;
   --color-amber-text: #d97706;
   --color-orange-spice: #f26419;
   --color-red-chili: #e63946;

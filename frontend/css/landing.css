@@ -44,9 +44,9 @@ body.landing-body {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(28, 8, 39, 0.88);
+  background: var(--color-purple-deep);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 239, 217, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .navbar-container {
@@ -112,14 +112,15 @@ body.landing-body {
   padding: 0.55rem 1.35rem;
   border-radius: var(--radius-pill);
   background: var(--color-gold);
-  color: var(--color-purple-deep) !important;
+  color: var(--color-white) !important;
   font-weight: 800;
-  box-shadow: 0 6px 18px rgba(255, 184, 0, 0.28);
+  box-shadow: 0 6px 18px rgba(59, 0, 255, 0.35);
   transition: transform var(--transition-bounce), background var(--transition-fast);
 }
 
 .nav-cta-pill:hover {
   background: var(--color-cream-nav);
+  color: var(--color-purple-deep) !important;
   transform: translateY(-2px) scale(1.03);
 }
 
@@ -302,7 +303,7 @@ body.landing-body {
 
 /* --- 1. HERO SECTION --- */
 .hero-section {
-  background: radial-gradient(circle at 50% 35%, #341047 0%, var(--color-purple-deep) 68%);
+  background: radial-gradient(circle at 50% 35%, rgba(59, 0, 255, 0.22) 0%, var(--color-purple-deep) 66%);
   padding: clamp(2.5rem, 5vw, 4.5rem) 0 clamp(4rem, 7vw, 6rem);
   position: relative;
   overflow: hidden;
@@ -354,6 +355,7 @@ body.landing-body {
   right: 9%;
   transform: rotate(7deg);
   background: var(--color-gold);
+  color: var(--color-white);
   animation-delay: -1.4s;
 }
 

@@ -10,7 +10,7 @@ window.AppStore = (function () {
     PRODUCTS: "tm_store_products_v3",
     ORDERS: "tm_store_orders_v1",
     BRAND: "tm_store_brand_v3",
-    SITE: "tm_store_site_v2",
+    SITE: "tm_store_site_v3",
     SEQ: "tm_store_order_seq_v1",
     CLIENT_TOKEN: "tm_client_token_v1",
   };
@@ -132,10 +132,11 @@ window.AppStore = (function () {
     const base = {
       logoEmoji: "🍔",
       logoUrl: "assets/images/logo-mi-pueblo.jpg",
-      menuSubtitle: "¡Bienvenido a la Carta Oficial de Mi Pueblo!",
+      menuSubtitle: "🛵 Delivery Mi Pueblo · ¡Pide a domicilio!",
       nequiNumber: "313 568 3483",
       transferKey: "@mipueblo",
       currency: "$",
+      deliveryFee: 3000,
       ...getBaseConfig().brand,
     };
     try {
@@ -183,9 +184,9 @@ window.AppStore = (function () {
         deliveryBg: "assets/images/lifestyle-feast.jpg",
       },
       theme: {
-        purpleDeep: "#1c0827",
-        gold: "#ffb800",
-        creamBg: "#fbf6ee",
+        purpleDeep: "#000000",
+        gold: "#3b00ff",
+        creamBg: "#f7f3eb",
       },
     };
   }
@@ -220,7 +221,11 @@ window.AppStore = (function () {
     const { theme } = getSiteContent();
     const root = document.documentElement;
     if (theme.purpleDeep) root.style.setProperty("--color-purple-deep", theme.purpleDeep);
-    if (theme.gold) root.style.setProperty("--color-gold", theme.gold);
+    if (theme.gold) {
+      root.style.setProperty("--color-gold", theme.gold);
+      root.style.setProperty("--color-amber-hot", theme.gold);
+      root.style.setProperty("--color-purple-focus", theme.gold);
+    }
     if (theme.creamBg) root.style.setProperty("--color-cream-bg", theme.creamBg);
   }
 
@@ -414,10 +419,28 @@ window.AppStore = (function () {
     ];
   }
 
+  function dedupeOrders(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const clean = [];
+    for (const item of list) {
+      if (!item || !item.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      clean.push(item);
+    }
+    return clean;
+  }
+
   function getOrders() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEYS.ORDERS) || "null");
-      if (Array.isArray(saved)) return saved;
+      if (Array.isArray(saved)) {
+        const clean = dedupeOrders(saved);
+        if (clean.length !== saved.length) {
+          localStorage.setItem(KEYS.ORDERS, JSON.stringify(clean));
+        }
+        return clean;
+      }
     } catch {
       /* fallback */
     }
@@ -427,8 +450,9 @@ window.AppStore = (function () {
   }
 
   function saveOrders(orders) {
-    localStorage.setItem(KEYS.ORDERS, JSON.stringify(orders));
-    return orders;
+    const clean = dedupeOrders(orders);
+    localStorage.setItem(KEYS.ORDERS, JSON.stringify(clean));
+    return clean;
   }
 
   function getOrderById(orderId) {
@@ -452,9 +476,14 @@ window.AppStore = (function () {
       cashReceived: Number(payload.cashReceived || payload.total || 0),
       notes: payload.notes || "",
     };
-    orders.unshift(order);
+    const existingIdx = orders.findIndex((o) => o.id === order.id);
+    if (existingIdx >= 0) {
+      orders[existingIdx] = { ...orders[existingIdx], ...order };
+    } else {
+      orders.unshift(order);
+    }
     saveOrders(orders);
-    if (order.source === "POS Caja" && activeAdminUser) {
+    if (order.source === "POS Caja" && activeAdminUser && existingIdx < 0) {
       apiFetch("/admin/orders/pos", { method: "POST", body: JSON.stringify(order) }).catch(() => {});
     }
     return order;
@@ -577,13 +606,14 @@ window.AppStore = (function () {
         es.addEventListener(evName, (ev) => {
           try {
             const order = JSON.parse(ev.data);
-            const existing = getOrderById(order.id);
-            if (existing) updateOrder(order.id, order);
-            else {
-              const all = getOrders();
+            const all = getOrders();
+            const idx = all.findIndex((o) => o.id === order.id);
+            if (idx >= 0) {
+              all[idx] = { ...all[idx], ...order };
+            } else {
               all.unshift(order);
-              saveOrders(all);
             }
+            saveOrders(all);
             onEvent?.(evName, order);
           } catch {
             /* ignore malformed */

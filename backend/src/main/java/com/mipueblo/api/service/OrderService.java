@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderService {
   private static final int MAX_ITEMS_PER_ORDER = 30;
   private static final int MAX_QTY_PER_ITEM = 20;
+  private static final double DELIVERY_FEE = 3000.0;
   private static final Set<String> VALID_STATUSES =
       Set.of("nuevo", "preparando", "listo", "entregado", "cancelado");
 
@@ -65,13 +66,18 @@ public class OrderService {
     }
     order.setCustomerPhone(phoneDigits);
 
+    boolean isPickup = "Para llevar".equalsIgnoreCase(order.getServiceType());
     String address = trimMax(order.getTableOrAddress(), 250);
-    if (address.length() < 6) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La dirección exacta de entrega es obligatoria.");
+    if (isPickup) {
+      order.setTableOrAddress(address.isBlank() ? "Paso a recoger al punto" : address);
+    } else {
+      if (address.length() < 6) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La dirección exacta de entrega es obligatoria.");
+      }
+      order.setTableOrAddress(address);
     }
-    order.setTableOrAddress(address);
     order.setNotes(trimMax(order.getNotes(), 250));
-    order.setGpsUrl(trimMax(order.getGpsUrl(), 250));
+    order.setGpsUrl(isPickup ? "" : trimMax(order.getGpsUrl(), 250));
   }
 
   /**
@@ -117,6 +123,9 @@ public class OrderService {
       item.setUnitPrice(finalUnit);
       total += finalUnit * item.getQty();
     }
+    if ("Delivery".equalsIgnoreCase(order.getServiceType())) {
+      total += DELIVERY_FEE;
+    }
     double rounded = Math.round(total * 100.0) / 100.0;
 
     if ("Efectivo".equalsIgnoreCase(order.getPaymentMethod())
@@ -143,7 +152,9 @@ public class OrderService {
     incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
     incoming.setCreatedAt(Instant.now());
     incoming.setSource("Carta Digital");
-    incoming.setServiceType("Delivery");
+    if (!"Para llevar".equalsIgnoreCase(incoming.getServiceType())) {
+      incoming.setServiceType("Delivery");
+    }
     incoming.setStatus("nuevo");
     incoming.setClientToken(clientToken);
     incoming.setTotal(recalculateOrderTotal(incoming));
@@ -167,6 +178,8 @@ public class OrderService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No autorizado para editar este pedido.");
     }
 
+    existing.setServiceType(
+        "Para llevar".equalsIgnoreCase(incoming.getServiceType()) ? "Para llevar" : "Delivery");
     existing.setCustomerName(incoming.getCustomerName());
     existing.setCustomerPhone(incoming.getCustomerPhone());
     existing.setTableOrAddress(incoming.getTableOrAddress());
