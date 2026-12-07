@@ -7,6 +7,7 @@ import com.mipueblo.api.repository.ProductRepository;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,13 +15,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class OrderService {
+  private static final int MAX_ITEMS_PER_ORDER = 30;
+  private static final int MAX_QTY_PER_ITEM = 20;
+  private static final Set<String> VALID_STATUSES =
+      Set.of("nuevo", "preparando", "listo", "entregado", "cancelado");
+
   private static final Map<String, Double> EXTRAS_CATALOG = Map.of(
-      "queso", 3.0,
-      "huevo", 2.0,
-      "salchicha", 3.5,
-      "chorizo", 4.0,
-      "tocino", 3.5,
-      "tender", 4.0);
+      "alita_und", 2500.0,
+      "queso_cheddar", 2000.0,
+      "queso_americano", 2000.0,
+      "tocineta", 2000.0,
+      "jalapeno", 2000.0);
 
   private final OrderRepository orderRepo;
   private final ProductRepository productRepo;
@@ -37,23 +42,65 @@ public class OrderService {
     this.seq = new AtomicLong(100 + orderRepo.count());
   }
 
+  private String trimMax(String val, int maxLen) {
+    if (val == null) return "";
+    String clean = val.trim();
+    return clean.length() > maxLen ? clean.substring(0, maxLen) : clean;
+  }
+
   /**
-   * Recalcula el total real en el servidor usando los precios oficiales de MongoDB.
+   * Validación espejo en servidor de los datos ingresados por clientes en Delivery.
+   */
+  private void validateCustomerFields(Order order) {
+    String name = trimMax(order.getCustomerName(), 100);
+    if (name.length() < 3) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre del cliente es obligatorio (mínimo 3 caracteres).");
+    }
+    order.setCustomerName(name);
+
+    String rawPhone = order.getCustomerPhone() != null ? order.getCustomerPhone() : "";
+    String phoneDigits = rawPhone.replaceAll("\\D", "");
+    if (phoneDigits.length() != 10) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Número de celular inválido (debe tener exactamente 10 dígitos).");
+    }
+    order.setCustomerPhone(phoneDigits);
+
+    String address = trimMax(order.getTableOrAddress(), 250);
+    if (address.length() < 6) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La dirección exacta de entrega es obligatoria.");
+    }
+    order.setTableOrAddress(address);
+    order.setNotes(trimMax(order.getNotes(), 250));
+    order.setGpsUrl(trimMax(order.getGpsUrl(), 250));
+  }
+
+  /**
+   * Recalcula el total real en el servidor usando los precios oficiales de MongoDB y topes de cantidad.
    */
   private double recalculateOrderTotal(Order order) {
     if (order.getItems() == null || order.getItems().isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El pedido no tiene platos.");
     }
+    if (order.getItems().size() > MAX_ITEMS_PER_ORDER) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Máximo " + MAX_ITEMS_PER_ORDER + " platos distintos por pedido.");
+    }
+
     double total = 0.0;
     for (Order.OrderItem item : order.getItems()) {
-      int qty = Math.max(1, item.getQty());
-      item.setQty(qty);
+      if (item.getQty() < 1 || item.getQty() > MAX_QTY_PER_ITEM) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "La cantidad por plato debe estar entre 1 y " + MAX_QTY_PER_ITEM + ".");
+      }
+      item.setNotes(trimMax(item.getNotes(), 200));
 
       double basePrice = item.getUnitPrice();
       if (item.getProductId() != null && !item.getProductId().isBlank()) {
         Product prod = productRepo.findById(item.getProductId())
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.BAD_REQUEST, "Producto no encontrado: " + item.getProductId()));
+        if (!prod.isAvailable()) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Producto agotado: " + prod.getName());
+        }
         basePrice = prod.getPrice();
         item.setName(prod.getName());
       }
@@ -68,12 +115,22 @@ public class OrderService {
       }
       double finalUnit = basePrice + extrasSum;
       item.setUnitPrice(finalUnit);
-      total += finalUnit * qty;
+      total += finalUnit * item.getQty();
     }
-    return Math.round(total * 100.0) / 100.0;
+    double rounded = Math.round(total * 100.0) / 100.0;
+
+    if ("Efectivo".equalsIgnoreCase(order.getPaymentMethod())
+        && order.getCashReceived() > 0
+        && order.getCashReceived() < rounded) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "El monto en efectivo debe ser igual o mayor al total del pedido.");
+    }
+    return rounded;
   }
 
   public Order createPublicDeliveryOrder(Order incoming, String clientToken) {
+    validateCustomerFields(incoming);
+
     if (clientToken != null && !clientToken.isBlank()) {
       Optional<Order> existing = orderRepo.findFirstByClientTokenAndStatus(clientToken, "nuevo");
       if (existing.isPresent()) {
@@ -97,6 +154,8 @@ public class OrderService {
   }
 
   public Order updatePendingDeliveryOrder(String orderId, Order incoming, String clientToken) {
+    validateCustomerFields(incoming);
+
     Order existing = orderRepo.findById(orderId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido no encontrado"));
 
@@ -128,7 +187,7 @@ public class OrderService {
     incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
     incoming.setCreatedAt(Instant.now());
     incoming.setSource("POS Caja");
-    if (incoming.getStatus() == null || incoming.getStatus().isBlank()) {
+    if (incoming.getStatus() == null || !VALID_STATUSES.contains(incoming.getStatus())) {
       incoming.setStatus("preparando");
     }
     incoming.setTotal(recalculateOrderTotal(incoming));
@@ -139,6 +198,9 @@ public class OrderService {
   }
 
   public Order updateStatus(String orderId, String newStatus) {
+    if (newStatus == null || !VALID_STATUSES.contains(newStatus)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de pedido no permitido: " + newStatus);
+    }
     Order existing = orderRepo.findById(orderId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido no encontrado"));
     existing.setStatus(newStatus);

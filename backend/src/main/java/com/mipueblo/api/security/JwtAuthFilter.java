@@ -1,8 +1,10 @@
 package com.mipueblo.api.security;
 
+import com.mipueblo.api.controller.AuthController;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -21,18 +23,28 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     this.jwtService = jwtService;
   }
 
+  private String extractToken(HttpServletRequest request) {
+    if (request.getCookies() != null) {
+      for (Cookie cookie : request.getCookies()) {
+        if (AuthController.SESSION_COOKIE.equals(cookie.getName())
+            && cookie.getValue() != null
+            && !cookie.getValue().isBlank()) {
+          return cookie.getValue();
+        }
+      }
+    }
+    String authHeader = request.getHeader("Authorization");
+    if (authHeader != null && authHeader.startsWith("Bearer ")) {
+      return authHeader.substring(7);
+    }
+    return null;
+  }
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
-    String token = null;
-    String authHeader = request.getHeader("Authorization");
-    if (authHeader != null && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7);
-    } else if ("/api/admin/orders/stream".equals(request.getRequestURI())) {
-      token = request.getParameter("token");
-    }
-
+    String token = extractToken(request);
     if (token != null && !token.isBlank()) {
       try {
         Claims claims = jwtService.parseClaims(token);

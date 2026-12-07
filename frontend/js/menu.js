@@ -12,7 +12,15 @@
 
   const STORAGE_KEY = "template_digital_cart_v1";
   const PENDING_ORDER_KEY = "tm_customer_pending_order_id_v1";
-  const formatMoney = (n) => `${getLiveBrand().currency || "S/"} ${Number(n).toFixed(2)}`;
+  const MAX_QTY_PER_ITEM = 20;
+  const formatMoney = (n) =>
+    `${getLiveBrand().currency || "$"} ${Math.round(Number(n) || 0).toLocaleString("es-CO")}`;
+  const escHtml = (str) =>
+    String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
 
   /* --- Hidratar marca y tema --- */
   if (store) store.applyThemeColors();
@@ -26,26 +34,6 @@
   if (subEl && brand.menuSubtitle) subEl.textContent = brand.menuSubtitle;
   const menuLogo = document.getElementById("menu-brand-logo");
   if (menuLogo && brand.logoUrl) menuLogo.src = brand.logoUrl;
-
-  // Acceso oculto a Administrador: 5 clics rápidos en el logo de la Carta Digital
-  const menuWordmark = document.querySelector(".app-brand-wordmark");
-  if (menuWordmark) {
-    let tapCount = 0;
-    let tapTimer = null;
-    menuWordmark.addEventListener("click", (e) => {
-      e.preventDefault();
-      tapCount++;
-      clearTimeout(tapTimer);
-      if (tapCount >= 5) {
-        tapCount = 0;
-        window.location.href = "admin.html";
-        return;
-      }
-      tapTimer = setTimeout(() => {
-        tapCount = 0;
-      }, 1800);
-    });
-  }
   const nequiEl = document.getElementById("dlv-nequi-val");
   if (nequiEl) nequiEl.textContent = brand.nequiNumber || "300 000 0000";
   const keyEl = document.getElementById("dlv-key-val");
@@ -426,8 +414,10 @@
   });
 
   document.getElementById("modal-qty-plus")?.addEventListener("click", () => {
-    modalQty++;
-    updateModalFooterTotal();
+    if (modalQty < MAX_QTY_PER_ITEM) {
+      modalQty++;
+      updateModalFooterTotal();
+    }
   });
 
   document.getElementById("modal-submit-btn")?.addEventListener("click", () => {
@@ -505,7 +495,7 @@
           item.extras.length > 0
             ? `+ Extras: ${item.extras.map((e) => e.name).join(", ")}`
             : "";
-        const notesText = item.notes ? `Nota: "${item.notes}"` : "";
+        const notesText = item.notes ? `Nota: "${escHtml(item.notes)}"` : "";
 
         return `
           <div class="cart-item">
@@ -555,10 +545,12 @@
     cartBody.querySelectorAll("[data-inc-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.incIdx);
-        cart[idx].qty++;
-        saveCart();
-        renderCart();
-        renderCatalog();
+        if (cart[idx].qty < MAX_QTY_PER_ITEM) {
+          cart[idx].qty++;
+          saveCart();
+          renderCart();
+          renderCatalog();
+        }
       });
     });
   }
@@ -606,7 +598,7 @@
           <div class="summary-pills">
             ${item.creams.map((c) => `<span class="pill-cream">${c}</span>`).join("")}
             ${item.extras.map((e) => `<span class="pill-extra">+ Extra ${e.name}</span>`).join("")}
-            ${item.notes ? `<span class="pill-cream">📝 ${item.notes}</span>` : ""}
+            ${item.notes ? `<span class="pill-cream">📝 ${escHtml(item.notes)}</span>` : ""}
           </div>
 
           <div style="display: flex; justify-content: space-between; align-items: center">
@@ -646,11 +638,14 @@
 
     summaryList.querySelectorAll("[data-sum-inc]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        cart[Number(btn.dataset.sumInc)].qty++;
-        saveCart();
-        renderCart();
-        renderCatalog();
-        renderSummaryModal();
+        const idx = Number(btn.dataset.sumInc);
+        if (cart[idx].qty < MAX_QTY_PER_ITEM) {
+          cart[idx].qty++;
+          saveCart();
+          renderCart();
+          renderCatalog();
+          renderSummaryModal();
+        }
       });
     });
   }
@@ -702,6 +697,10 @@
   });
 
   dlvCashAmount?.addEventListener("input", updateDeliveryCashChange);
+
+  dlvPhoneInput?.addEventListener("input", () => {
+    dlvPhoneInput.value = dlvPhoneInput.value.replace(/\D/g, "").slice(0, 10);
+  });
 
   btnUseGps?.addEventListener("click", () => {
     if (!navigator.geolocation) {
@@ -797,29 +796,54 @@
   sendWaBtn.addEventListener("click", async () => {
     if (cart.length === 0) return;
 
-    const customerName = dlvNameInput?.value.trim() || "";
-    const customerPhone = dlvPhoneInput?.value.trim() || "";
-    const address = dlvAddressInput?.value.trim() || "";
-    const reference = dlvRefInput?.value.trim() || "";
+    const customerName = (dlvNameInput?.value.trim() || "").slice(0, 80);
+    const rawPhone = dlvPhoneInput?.value.trim() || "";
+    const phoneDigits = rawPhone.replace(/\D/g, "");
+    const address = (dlvAddressInput?.value.trim() || "").slice(0, 200);
+    const reference = (dlvRefInput?.value.trim() || "").slice(0, 200);
 
-    if (!customerName || !customerPhone || !address) {
+    const showValidationError = (msg, focusEl) => {
       if (dlvErrorMsg) {
-        dlvErrorMsg.textContent =
-          "Por favor completa tu nombre, celular y dirección exacta para el delivery.";
+        dlvErrorMsg.textContent = msg;
         dlvErrorMsg.style.display = "block";
       }
-      if (!customerName) dlvNameInput?.focus();
-      else if (!customerPhone) dlvPhoneInput?.focus();
-      else dlvAddressInput?.focus();
+      focusEl?.focus();
+    };
+
+    if (customerName.length < 3) {
+      showValidationError("Ingresa tu nombre completo (mínimo 3 letras).", dlvNameInput);
+      return;
+    }
+    if (phoneDigits.length !== 10) {
+      showValidationError("Ingresa un número de celular válido de exactamente 10 dígitos (ej: 3004567890).", dlvPhoneInput);
+      return;
+    }
+    if (address.length < 6) {
+      showValidationError("Ingresa una dirección exacta más detallada para el delivery.", dlvAddressInput);
+      return;
+    }
+
+    const { total } = getCartTotals();
+    const rawCashVal = dlvCashAmount?.value.trim() || "";
+    const cashPaid =
+      selectedDeliveryPay === "Efectivo"
+        ? rawCashVal !== ""
+          ? Number(rawCashVal)
+          : total
+        : total;
+
+    if (selectedDeliveryPay === "Efectivo" && (Number.isNaN(cashPaid) || cashPaid < total)) {
+      showValidationError(
+        `El monto en efectivo debe ser igual o mayor al total (${formatMoney(total)}).`,
+        dlvCashAmount
+      );
       return;
     }
 
     if (dlvErrorMsg) dlvErrorMsg.style.display = "none";
 
-    const { total } = getCartTotals();
+    const customerPhone = phoneDigits;
     const liveBrand = getLiveBrand();
-    const cashPaid =
-      selectedDeliveryPay === "Efectivo" ? Number(dlvCashAmount?.value || total) : total;
     const cashChange = Math.max(0, cashPaid - total);
     const fullAddress = reference ? `${address} (Ref: ${reference})` : address;
 

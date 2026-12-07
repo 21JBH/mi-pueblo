@@ -7,27 +7,18 @@
  */
 window.AppStore = (function () {
   const KEYS = {
-    PRODUCTS: "tm_store_products_v2",
+    PRODUCTS: "tm_store_products_v3",
     ORDERS: "tm_store_orders_v1",
-    BRAND: "tm_store_brand_v2",
+    BRAND: "tm_store_brand_v3",
     SITE: "tm_store_site_v2",
     SEQ: "tm_store_order_seq_v1",
-    JWT: "tm_admin_jwt_v1",
-    USER: "tm_admin_user_v1",
     CLIENT_TOKEN: "tm_client_token_v1",
-    API_URL: "tm_api_url_v1",
   };
 
   let apiOnline = false;
+  let activeAdminUser = null;
 
   function getApiBase() {
-    if (window.MIPUEBLO_API_URL) {
-      return window.MIPUEBLO_API_URL.replace(/\/+$/, "");
-    }
-    const saved = localStorage.getItem(KEYS.API_URL);
-    if (saved) {
-      return saved.replace(/\/+$/, "");
-    }
     // En producción (Render / dominio HTTPS), usa /api del mismo origen automáticamente
     if (
       window.location.protocol.startsWith("http") &&
@@ -39,12 +30,6 @@ window.AppStore = (function () {
     return "http://localhost:8080/api";
   }
 
-  function setApiBase(url) {
-    if (url && url.trim()) {
-      localStorage.setItem(KEYS.API_URL, url.trim().replace(/\/+$/, ""));
-    }
-  }
-
   function isApiOnline() {
     return apiOnline;
   }
@@ -52,30 +37,40 @@ window.AppStore = (function () {
   function getClientToken() {
     let tok = localStorage.getItem(KEYS.CLIENT_TOKEN);
     if (!tok) {
-      tok = "cli_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const arr = new Uint8Array(16);
+      crypto.getRandomValues(arr);
+      tok = "cli_" + Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
       localStorage.setItem(KEYS.CLIENT_TOKEN, tok);
     }
     return tok;
   }
 
-  function getToken() {
-    return localStorage.getItem(KEYS.JWT) || "";
+  function getSession() {
+    return activeAdminUser;
   }
 
-  function getSession() {
-    const token = getToken();
-    if (!token) return null;
+  async function checkSession() {
     try {
-      const user = JSON.parse(localStorage.getItem(KEYS.USER) || "null");
-      return user ? { token, ...user } : { token, email: "admin@mipueblo.com", role: "ROLE_ADMIN" };
+      const res = await apiFetch("/auth/me", { method: "GET" });
+      if (!res.ok) {
+        activeAdminUser = null;
+        return null;
+      }
+      activeAdminUser = await res.json();
+      return activeAdminUser;
     } catch {
-      return { token, email: "admin@mipueblo.com", role: "ROLE_ADMIN" };
+      activeAdminUser = null;
+      return null;
     }
   }
 
-  function logout() {
-    localStorage.removeItem(KEYS.JWT);
-    localStorage.removeItem(KEYS.USER);
+  async function logout() {
+    activeAdminUser = null;
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+    } catch {
+      /* ignore network error on logout */
+    }
   }
 
   async function apiFetch(path, options = {}) {
@@ -83,18 +78,15 @@ window.AppStore = (function () {
     if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
       headers["Content-Type"] = "application/json";
     }
-    const jwt = getToken();
-    if (jwt && !headers.Authorization) {
-      headers.Authorization = `Bearer ${jwt}`;
-    }
     headers["X-Client-Token"] = getClientToken();
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs || 4500);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs || 6000);
     try {
       const res = await fetch(`${getApiBase()}${path}`, {
         ...options,
         headers,
+        credentials: "include", // Envía y recibe Cookie HttpOnly sin exponer JWT a JS
         signal: controller.signal,
       });
       clearTimeout(timer);
@@ -107,41 +99,26 @@ window.AppStore = (function () {
     }
   }
 
-  /* --- Auth Login (Backend JWT + Fallback Demo Offline) --- */
+  /* --- Auth Login 100% en Servidor (Cero credenciales locales/demo) --- */
   async function login(email, password) {
     try {
       const res = await apiFetch("/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      if (res.status === 429) {
+        return { ok: false, error: "Demasiados intentos. Espera 1 minuto antes de volver a intentar." };
+      }
       if (!res.ok) {
         return { ok: false, error: "Correo o contraseña incorrectos." };
       }
       const data = await res.json();
-      localStorage.setItem(KEYS.JWT, data.token);
-      localStorage.setItem(
-        KEYS.USER,
-        JSON.stringify({ email: data.email, role: data.role, fullName: data.fullName, mode: "api" })
-      );
+      activeAdminUser = data;
       return { ok: true, mode: "api", user: data };
     } catch {
-      // Fallback local si el backend Spring Boot aún no está encendido
-      if (email === "admin@mipueblo.com" && password === "MiPueblo2026!") {
-        localStorage.setItem(KEYS.JWT, "local-demo-session");
-        localStorage.setItem(
-          KEYS.USER,
-          JSON.stringify({
-            email,
-            role: "ROLE_ADMIN",
-            fullName: "Admin (Modo Local)",
-            mode: "local",
-          })
-        );
-        return { ok: true, mode: "local" };
-      }
       return {
         ok: false,
-        error: "Backend desconectado. En modo local usa admin@mipueblo.com / MiPueblo2026!",
+        error: "No se pudo conectar con el servidor seguro. Verifica que el backend esté activo.",
       };
     }
   }
@@ -153,11 +130,12 @@ window.AppStore = (function () {
   /* --- Brand Settings --- */
   function getBrand() {
     const base = {
-      logoEmoji: "🍟",
+      logoEmoji: "🍔",
       logoUrl: "assets/images/logo-mi-pueblo.jpg",
-      menuSubtitle: "¡Bienvenido a nuestra Carta Digital!",
-      nequiNumber: "300 000 0000",
+      menuSubtitle: "¡Bienvenido a la Carta Oficial de Mi Pueblo!",
+      nequiNumber: "313 568 3483",
       transferKey: "@mipueblo",
+      currency: "$",
       ...getBaseConfig().brand,
     };
     try {
@@ -279,23 +257,20 @@ window.AppStore = (function () {
   }
 
   async function uploadMediaFile(file, folder = "general") {
-    if (getToken() && getToken() !== "local-demo-session") {
-      try {
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("folder", folder);
-        const res = await apiFetch("/admin/media/upload", {
-          method: "POST",
-          body: fd,
-          timeoutMs: 12000,
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.url) return data.url;
-        }
-      } catch {
-        /* fallback to compressed Base64 */
+    if (activeAdminUser) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("folder", folder);
+      const res = await apiFetch("/admin/media/upload", {
+        method: "POST",
+        body: fd,
+        timeoutMs: 15000,
+      });
+      if (!res.ok) {
+        throw new Error("Archivo rechazado por validación de seguridad");
       }
+      const data = await res.json();
+      if (data.url) return data.url;
     }
     return compressImageFile(file);
   }
@@ -346,14 +321,14 @@ window.AppStore = (function () {
   function deleteProduct(productId) {
     const list = getProducts().filter((p) => p.id !== productId);
     saveProducts(list);
-    if (getToken() && getToken() !== "local-demo-session") {
+    if (activeAdminUser) {
       apiFetch(`/admin/products/${encodeURIComponent(productId)}`, { method: "DELETE" }).catch(() => {});
     }
     return list;
   }
 
   function syncProductToApi(prod) {
-    if (getToken() && getToken() !== "local-demo-session") {
+    if (activeAdminUser) {
       apiFetch("/admin/products", {
         method: "POST",
         body: JSON.stringify(prod),
@@ -362,7 +337,7 @@ window.AppStore = (function () {
   }
 
   async function saveSettingsToApi() {
-    if (!getToken() || getToken() === "local-demo-session") return false;
+    if (!activeAdminUser) return false;
     try {
       const site = getSiteContent();
       const res = await apiFetch("/admin/settings", {
@@ -479,7 +454,7 @@ window.AppStore = (function () {
     };
     orders.unshift(order);
     saveOrders(orders);
-    if (order.source === "POS Caja" && getToken() && getToken() !== "local-demo-session") {
+    if (order.source === "POS Caja" && activeAdminUser) {
       apiFetch("/admin/orders/pos", { method: "POST", body: JSON.stringify(order) }).catch(() => {});
     }
     return order;
@@ -503,7 +478,7 @@ window.AppStore = (function () {
       o.id === orderId ? { ...o, status: newStatus } : o
     );
     saveOrders(orders);
-    if (getToken() && getToken() !== "local-demo-session") {
+    if (activeAdminUser) {
       apiFetch(`/admin/orders/${encodeURIComponent(orderId)}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status: newStatus }),
@@ -560,7 +535,7 @@ window.AppStore = (function () {
   }
 
   async function syncAdminFromApi() {
-    if (!getToken() || getToken() === "local-demo-session") return false;
+    if (!activeAdminUser) return false;
     try {
       const [ordRes, prodRes, cfgRes] = await Promise.all([
         apiFetch("/admin/orders"),
@@ -568,7 +543,7 @@ window.AppStore = (function () {
         apiFetch("/admin/settings"),
       ]);
       if (ordRes.status === 401 || ordRes.status === 403) {
-        logout();
+        await logout();
         return false;
       }
       if (ordRes.ok) saveOrders(await ordRes.json());
@@ -592,12 +567,12 @@ window.AppStore = (function () {
   }
 
   function subscribeOmsStream(onEvent) {
-    const token = getToken();
-    if (!token || token === "local-demo-session") return null;
+    if (!activeAdminUser) return null;
     try {
-      const es = new EventSource(
-        `${getApiBase()}/admin/orders/stream?token=${encodeURIComponent(token)}`
-      );
+      // Sin ?token= en URL: usa Cookie HttpOnly automáticamente con withCredentials
+      const es = new EventSource(`${getApiBase()}/admin/orders/stream`, {
+        withCredentials: true,
+      });
       ["order_created", "order_updated", "order_status"].forEach((evName) => {
         es.addEventListener(evName, (ev) => {
           try {
@@ -638,9 +613,9 @@ window.AppStore = (function () {
   return {
     KEYS,
     getApiBase,
-    setApiBase,
     isApiOnline,
     getSession,
+    checkSession,
     login,
     logout,
     getBrand,

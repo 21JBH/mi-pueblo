@@ -6,7 +6,8 @@ spring:
     name: mipueblo-api
   data:
     mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/mipueblo}
+      # Sin credenciales ni URI de respaldo: exige variable de entorno real
+      uri: ${SPRING_DATA_MONGODB_URI}
       auto-index-creation: true
   servlet:
     multipart:
@@ -17,16 +18,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health
 
 app:
   jwt:
-    secret: ${APP_JWT_SECRET:MiPuebloSuperSecretKey2026CambioEnProduccionMinimo32Chars!}
+    # Fail-fast: el servidor no arranca si no se define APP_JWT_SECRET en el entorno
+    secret: ${APP_JWT_SECRET}
     expiration-ms: 86400000 # 24 horas
   cors:
     allowed-origins: ${APP_CORS_ORIGINS:http://localhost:4173,http://127.0.0.1:4173}
   admin:
-    email: ${APP_ADMIN_EMAIL:admin@mipueblo.com}
-    password: ${APP_ADMIN_PASSWORD:MiPueblo2026!}
+    email: ${APP_ADMIN_EMAIL}
+    password: ${APP_ADMIN_PASSWORD}
   cloudinary:
     url: ${CLOUDINARY_URL:}

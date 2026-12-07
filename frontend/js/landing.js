@@ -12,7 +12,8 @@
 
   if (store) store.applyThemeColors();
 
-  const formatMoney = (n) => `${brand.currency || "S/"} ${Number(n).toFixed(2)}`;
+  const formatMoney = (n) =>
+    `${brand.currency || "$"} ${Math.round(Number(n) || 0).toLocaleString("es-CO")}`;
 
   /* --- 1. Hidratar marca, textos, fotos y logo desde store/config --- */
   document.title = `${brand.name} — ${brand.subtitle || "Street Food"}`;
@@ -40,28 +41,6 @@
     } else if (brand.logoEmoji) {
       el.textContent = brand.logoEmoji;
     }
-  });
-
-  // Acceso oculto a Administrador: 5 clics rápidos en el logo
-  document.querySelectorAll(".brand-logo").forEach((logoEl) => {
-    let tapCount = 0;
-    let tapTimer = null;
-    logoEl.addEventListener("click", (e) => {
-      e.preventDefault();
-      tapCount++;
-      clearTimeout(tapTimer);
-      if (tapCount >= 5) {
-        tapCount = 0;
-        window.location.href = "admin.html";
-        return;
-      }
-      tapTimer = setTimeout(() => {
-        if (tapCount === 1) {
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-        tapCount = 0;
-      }, 1800);
-    });
   });
 
   // Fondo de sección Delivery

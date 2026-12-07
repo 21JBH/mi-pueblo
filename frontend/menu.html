@@ -171,7 +171,8 @@
               type="text"
               id="modal-notes-input"
               class="notes-input"
-              placeholder="Ej: Bien crocantes, sin ensalada, cremas aparte..."
+              maxlength="200"
+              placeholder="Ej: Bien crocantes, sin ensalada..."
             />
           </div>
         </div>
@@ -225,6 +226,7 @@
                   type="text"
                   id="dlv-name"
                   class="notes-input"
+                  maxlength="80"
                   placeholder="Ej: Camila Rojas"
                   autocomplete="name"
                 />
@@ -235,7 +237,9 @@
                   type="tel"
                   id="dlv-phone"
                   class="notes-input"
-                  placeholder="Ej: 987 654 321"
+                  maxlength="10"
+                  inputmode="numeric"
+                  placeholder="Ej: 3004567890"
                   autocomplete="tel"
                 />
               </div>
@@ -251,7 +255,8 @@
                 type="text"
                 id="dlv-address"
                 class="notes-input"
-                placeholder="Ej: Av. Larco 450, Dpto 302"
+                maxlength="200"
+                placeholder="Ej: Calle 10 # 20-30, Apto 302"
                 autocomplete="street-address"
               />
               <div class="gps-status-pill" id="gps-status-pill" style="display: none"></div>
@@ -262,6 +267,7 @@
                 type="text"
                 id="dlv-ref"
                 class="notes-input"
+                maxlength="200"
                 placeholder="Ej: Frente al parque, tocar timbre 302"
               />
             </div>

@@ -26,15 +26,15 @@
           <p class="login-brand-sub">Acceso al Panel Administrador · POS &amp; OMS</p>
         </div>
 
-        <form id="admin-login-form" class="form-stack" style="padding: 0">
+        <form id="admin-login-form" class="form-stack" style="padding: 0" autocomplete="off">
           <div class="form-group">
             <label for="login-email">Correo de Administrador</label>
             <input
               type="email"
               id="login-email"
               class="field-input"
-              placeholder="admin@mipueblo.com"
-              value="admin@mipueblo.com"
+              placeholder="Ingresa tu correo autorizado"
+              autocomplete="username"
               required
             />
           </div>
@@ -44,27 +44,17 @@
               type="password"
               id="login-password"
               class="field-input"
-              placeholder="••••••••"
-              value="MiPueblo2026!"
+              placeholder="••••••••••••"
+              autocomplete="current-password"
               required
             />
           </div>
-          <details class="login-api-details">
-            <summary>⚙️ URL del Backend Spring Boot (Opcional)</summary>
-            <input
-              type="url"
-              id="login-api-url"
-              class="field-input"
-              style="margin-top: 0.45rem"
-              placeholder="http://localhost:8080/api"
-            />
-          </details>
           <div id="login-error-msg" class="login-error" style="display: none"></div>
           <button type="submit" class="btn-primary" id="login-submit-btn" style="height: 46px; width: 100%">
             🔐 Ingresar al Panel
           </button>
           <p class="login-hint">
-            Se conecta automáticamente al backend Spring Boot si está activo, o inicia en Modo Local con las credenciales demo.
+            Acceso protegido con sesión cifrada en servidor (Cookie HttpOnly).
           </p>
         </form>
       </div>

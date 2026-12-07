@@ -15,7 +15,14 @@
   let omsFilter = "all";
   let omsSearch = "";
 
-  const formatMoney = (n) => `${store.getBrand().currency || "S/"} ${Number(n).toFixed(2)}`;
+  const formatMoney = (n) =>
+    `${store.getBrand().currency || "$"} ${Math.round(Number(n) || 0).toLocaleString("es-CO")}`;
+  const esc = (str) =>
+    String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   const timeAgo = (iso) => {
     const mins = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
     if (mins < 60) return `Hace ${mins} min`;
@@ -116,7 +123,7 @@
         (o) => `
         <tr>
           <td><strong>${o.id}</strong><div style="font-size:0.7rem;color:#78716c">${timeAgo(o.createdAt)}</div></td>
-          <td><strong>${o.customerName}</strong><div style="font-size:0.7rem;color:#78716c">${o.source} · ${o.serviceType}</div></td>
+          <td><strong>${esc(o.customerName)}</strong><div style="font-size:0.7rem;color:#78716c">${esc(o.source)} · ${esc(o.serviceType)}</div></td>
           <td><span class="status-pill status-${o.status}">${o.status}</span></td>
           <td><strong>${formatMoney(o.total)}</strong></td>
         </tr>
@@ -417,14 +424,14 @@
                       <span class="oms-tag">${o.serviceType}</span>
                       <span class="oms-tag">${o.paymentMethod}</span>
                     </div>
-                    <div class="oms-customer">${o.customerName}</div>
-                    <div class="oms-address">📍 ${o.tableOrAddress}</div>
+                    <div class="oms-customer">${esc(o.customerName)}</div>
+                    <div class="oms-address">📍 ${esc(o.tableOrAddress)}</div>
                     <div class="oms-items-preview">
                       ${o.items
                         .map(
                           (it) =>
-                            `<div><strong>${it.qty}x</strong> ${it.name}${
-                              it.creams?.length ? ` <span style="color:#78716c">(${it.creams.join(", ")})</span>` : ""
+                            `<div><strong>${it.qty}x</strong> ${esc(it.name)}${
+                              it.notes ? ` <span style="color:#78716c">(${esc(it.notes)})</span>` : ""
                             }</div>`
                         )
                         .join("")}
@@ -497,15 +504,15 @@
                   <div style="font-size:0.72rem;color:#78716c">${new Date(o.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${timeAgo(o.createdAt)}</div>
                 </td>
                 <td>
-                  <strong>${o.customerName}</strong>
-                  <div style="font-size:0.72rem;color:#78716c">📍 ${o.tableOrAddress}</div>
+                  <strong>${esc(o.customerName)}</strong>
+                  <div style="font-size:0.72rem;color:#78716c">📍 ${esc(o.tableOrAddress)}</div>
                 </td>
                 <td>
-                  <span class="oms-tag ${o.source === "Carta Digital" ? "web" : ""}">${o.source}</span>
-                  <div style="font-size:0.72rem;color:#57534e;margin-top:0.2rem">${o.paymentMethod}</div>
+                  <span class="oms-tag ${o.source === "Carta Digital" ? "web" : ""}">${esc(o.source)}</span>
+                  <div style="font-size:0.72rem;color:#57534e;margin-top:0.2rem">${esc(o.paymentMethod)}</div>
                 </td>
                 <td style="font-size:0.76rem">
-                  ${o.items.map((it) => `<div><strong>${it.qty}x</strong> ${it.name}</div>`).join("")}
+                  ${o.items.map((it) => `<div><strong>${it.qty}x</strong> ${esc(it.name)}</div>`).join("")}
                 </td>
                 <td><strong>${formatMoney(o.total)}</strong></td>
                 <td>
@@ -873,21 +880,20 @@
       </div>
       <div class="thermal-divider"></div>
       <div>Fecha: ${new Date(order.createdAt).toLocaleString()}</div>
-      <div>Canal: ${order.source} (${order.serviceType})</div>
-      <div>Cliente: ${order.customerName}</div>
-      <div>Destino: ${order.tableOrAddress}</div>
-      <div>Pago: ${order.paymentMethod}</div>
+      <div>Canal: ${esc(order.source)} (${esc(order.serviceType)})</div>
+      <div>Cliente: ${esc(order.customerName)}</div>
+      <div>Destino: ${esc(order.tableOrAddress)}</div>
+      <div>Pago: ${esc(order.paymentMethod)}</div>
       <div class="thermal-divider"></div>
       ${order.items
         .map(
           (it) => `
           <div style="display:flex;justify-content:space-between">
-            <span>${it.qty}x ${it.name}</span>
+            <span>${it.qty}x ${esc(it.name)}</span>
             <span>${formatMoney(it.unitPrice * it.qty)}</span>
           </div>
-          ${it.creams?.length ? `<div style="font-size:0.74rem;padding-left:10px">Cremas: ${it.creams.join(", ")}</div>` : ""}
-          ${it.extras?.length ? `<div style="font-size:0.74rem;padding-left:10px">+ ${it.extras.map((e) => e.name).join(", ")}</div>` : ""}
-          ${it.notes ? `<div style="font-size:0.74rem;padding-left:10px">Nota: ${it.notes}</div>` : ""}
+          ${it.extras?.length ? `<div style="font-size:0.74rem;padding-left:10px">+ ${it.extras.map((e) => esc(e.name)).join(", ")}</div>` : ""}
+          ${it.notes ? `<div style="font-size:0.74rem;padding-left:10px">Nota: ${esc(it.notes)}</div>` : ""}
         `
         )
         .join("")}
@@ -934,26 +940,23 @@
     renderSettings();
   }
 
-  /* --- AUTH LOGIN & SSE CONNECTION --- */
+  /* --- AUTH LOGIN (COOKIE HTTPONLY) & SSE CONNECTION --- */
   const loginGate = document.getElementById("admin-login-gate");
   const loginForm = document.getElementById("admin-login-form");
   const loginErr = document.getElementById("login-error-msg");
-  const loginApiUrl = document.getElementById("login-api-url");
   const connPill = document.getElementById("connection-status-pill");
   let sseStream = null;
 
-  if (loginApiUrl) loginApiUrl.value = store.getApiBase();
-
-  function updateConnectionBadge(mode) {
+  function updateConnectionBadge(online) {
     if (!connPill) return;
-    if (mode === "api") {
-      connPill.innerHTML = `<span class="live-dot"></span>API Spring Boot Activa`;
+    if (online) {
+      connPill.innerHTML = `<span class="live-dot"></span>Sesión Segura Activa`;
       connPill.style.background = "#ecfdf5";
       connPill.style.color = "#047857";
     } else {
-      connPill.innerHTML = `<span class="live-dot" style="background:#f59e0b"></span>Modo Local (Demo)`;
-      connPill.style.background = "#fffbeb";
-      connPill.style.color = "#b45309";
+      connPill.innerHTML = `<span class="live-dot" style="background:#ef4444"></span>Sin conexión al servidor`;
+      connPill.style.background = "#fee2e2";
+      connPill.style.color = "#b91c1c";
     }
   }
 
@@ -976,32 +979,28 @@
 
   async function bootAuthenticatedPanel() {
     loginGate?.classList.add("hidden");
+    const synced = await store.syncAdminFromApi();
+    updateConnectionBadge(synced);
+    if (!synced) {
+      loginGate?.classList.remove("hidden");
+      return;
+    }
     hydrateBrand();
     renderAll();
-
-    const synced = await store.syncAdminFromApi();
-    updateConnectionBadge(synced ? "api" : "local");
-    if (synced) {
-      hydrateBrand();
+    if (sseStream) sseStream.close();
+    sseStream = store.subscribeOmsStream((eventName, order) => {
       renderAll();
-      if (sseStream) sseStream.close();
-      sseStream = store.subscribeOmsStream((eventName, order) => {
-        renderAll();
-        if (eventName === "order_created") {
-          playAlertBeep();
-          showToast(`🔔 Nuevo pedido recibido: ${order.id}`);
-        } else if (eventName === "order_updated") {
-          showToast(`🔄 Pedido actualizado: ${order.id}`);
-        }
-      });
-    }
+      if (eventName === "order_created") {
+        playAlertBeep();
+        showToast(`🔔 Nuevo pedido recibido: ${order.id}`);
+      } else if (eventName === "order_updated") {
+        showToast(`🔄 Pedido actualizado: ${order.id}`);
+      }
+    });
   }
 
   loginForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (loginApiUrl?.value.trim()) {
-      store.setApiBase(loginApiUrl.value.trim());
-    }
     const email = document.getElementById("login-email").value.trim();
     const pass = document.getElementById("login-password").value;
     const btn = document.getElementById("login-submit-btn");
@@ -1020,17 +1019,18 @@
       }
       return;
     }
+    document.getElementById("login-password").value = "";
     await bootAuthenticatedPanel();
   });
 
-  document.getElementById("btn-admin-logout")?.addEventListener("click", () => {
+  document.getElementById("btn-admin-logout")?.addEventListener("click", async () => {
     if (sseStream) sseStream.close();
-    store.logout();
+    await store.logout();
     loginGate?.classList.remove("hidden");
   });
 
   hydrateBrand();
-  if (store.getSession()) {
-    bootAuthenticatedPanel();
-  }
+  store.checkSession().then((user) => {
+    if (user) bootAuthenticatedPanel();
+  });
 })();
