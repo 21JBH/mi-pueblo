@@ -65,6 +65,18 @@ public class AdminController {
     return orderService.updateStatus(orderId, patch.status());
   }
 
+  public record PayOrderRequest(
+      String paymentMethod,
+      double cashReceived,
+      List<Order.OrderItem> items) {}
+
+  @PostMapping("/orders/{orderId}/pay")
+  public Order payOpenTableOrder(
+      @PathVariable String orderId, @RequestBody PayOrderRequest req) {
+    return orderService.payAndCloseOrder(
+        orderId, req.paymentMethod(), req.cashReceived(), req.items());
+  }
+
   @GetMapping(value = "/orders/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   public SseEmitter streamOrders() {
     return streamService.subscribe();

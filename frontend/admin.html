@@ -82,6 +82,10 @@
             <span class="nav-item-left"><span>📦</span><span>Pedidos (OMS)</span></span>
             <span class="nav-badge" id="oms-pending-badge">0</span>
           </button>
+          <button type="button" class="nav-item-btn" data-view="mesas">
+            <span class="nav-item-left"><span>🍽️</span><span>Mesas QR</span></span>
+            <span class="nav-badge" id="mesas-open-badge" style="display: none">0</span>
+          </button>
           <button type="button" class="nav-item-btn" data-view="catalog">
             <span class="nav-item-left"><span>🍔</span><span>Catálogo / Menú</span></span>
           </button>
@@ -159,6 +163,15 @@
           <!-- ==================== 2. PUNTO DE VENTA (POS) ==================== -->
           <section class="admin-view pos-view" id="view-pos">
             <div class="pos-catalog-pane">
+              <div class="pos-open-tables-wrap" style="padding:0.75rem 1rem;border-bottom:1px solid #e7e5e4;background:#fafaf9">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.45rem;flex-wrap:wrap">
+                  <strong style="font-size:0.82rem;color:#1c1917">🍽️ Mesas con Cuenta Abierta (QR)</strong>
+                  <button type="button" class="btn-secondary" id="btn-open-qr-modal" style="height:28px;padding:0 0.7rem;font-size:0.74rem">
+                    📱 Códigos QR Mesas
+                  </button>
+                </div>
+                <div id="pos-open-tables-list" style="display:flex;gap:0.45rem;flex-wrap:wrap"></div>
+              </div>
               <div class="pos-toolbar">
                 <input
                   type="text"
@@ -176,6 +189,10 @@
 
             <aside class="pos-ticket-pane">
               <div class="pos-ticket-head">
+                <div id="pos-open-tab-banner" style="display:none;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.55rem 0.75rem;margin-bottom:0.6rem;border-radius:10px;background:#ecfdf5;border:1.5px solid #86efac;font-size:0.78rem;font-weight:800;color:#065f46">
+                  <span id="pos-open-tab-label">🧾 Cuenta Abierta · Mesa 1</span>
+                  <button type="button" id="btn-cancel-open-tab" class="btn-secondary" style="height:24px;padding:0 0.5rem;font-size:0.7rem">✕ Nueva venta</button>
+                </div>
                 <div class="service-type-tabs" id="pos-service-tabs">
                   <button type="button" class="service-tab active" data-service="Salón">🍽️ Salón</button>
                   <button type="button" class="service-tab" data-service="Para llevar">🛍️ Llevar</button>
@@ -237,8 +254,9 @@
           <section class="admin-view" id="view-oms">
             <div class="oms-toolbar">
               <div class="oms-filter-pills" id="oms-filter-pills">
-                <button type="button" class="pos-cat-btn active" data-filter="all">🛵 Todos Delivery</button>
-                <button type="button" class="pos-cat-btn" data-filter="Carta Digital">📱 Carta Digital</button>
+                <button type="button" class="pos-cat-btn active" data-filter="all">🔔 Todos</button>
+                <button type="button" class="pos-cat-btn" data-filter="Carta Digital">🛵 Delivery</button>
+                <button type="button" class="pos-cat-btn" data-filter="QR Mesa">🍽️ Mesas QR</button>
                 <button type="button" class="pos-cat-btn" data-filter="POS Caja">🖥️ POS Caja</button>
               </div>
               <input
@@ -255,7 +273,7 @@
             <!-- HISTORIAL DE PEDIDOS ENTREGADOS (TABLA) -->
             <div class="panel-card" style="margin-top: 1.35rem">
               <div class="panel-card-head">
-                <h3>🛵 Historial de Delivery Entregados</h3>
+                <h3>📋 Historial de Pedidos Entregados</h3>
                 <span class="oms-col-count" id="oms-delivered-count" style="background: var(--color-stone-100)">0</span>
               </div>
               <div style="overflow-x: auto">
@@ -274,6 +292,21 @@
                 </table>
               </div>
             </div>
+          </section>
+
+          <!-- ==================== 3B. MESAS QR & CUENTAS ABIERTAS ==================== -->
+          <section class="admin-view" id="view-mesas">
+            <div class="oms-toolbar" style="flex-wrap:wrap;gap:0.75rem">
+              <div>
+                <h2 style="font-size:1.15rem;font-weight:800;margin:0">🍽️ Mesas QR y Cuentas Abiertas</h2>
+                <div id="mesas-summary-sub" style="font-size:0.78rem;color:#57534e;margin-top:0.15rem">
+                  4 mesas configuradas · 0 cuentas abiertas
+                </div>
+              </div>
+              <button type="button" class="btn-primary" id="btn-add-qr-mesa">+ Crear Nueva Mesa / QR</button>
+            </div>
+
+            <div id="mesas-qr-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:1rem"></div>
           </section>
 
           <!-- ==================== 4. CATÁLOGO / MENÚ ==================== -->
@@ -595,6 +628,71 @@
           </div>
           <button type="submit" class="btn-primary" style="height: 44px">Guardar Plato</button>
         </form>
+      </div>
+    </div>
+
+    <!-- MODAL AGREGAR PRODUCTOS A UNA MESA (CUENTA ABIERTA) -->
+    <div class="admin-modal" id="mesa-add-prod-modal">
+      <div class="admin-modal-card" style="max-width: 680px; width: 94vw">
+        <div class="admin-modal-head">
+          <h3 id="mesa-add-title">➕ Agregar Productos — Mesa 1</h3>
+          <button type="button" class="btn-secondary" id="btn-close-mesa-add">Listo / Cerrar</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin-bottom:0.75rem;flex-wrap:wrap">
+          <input
+            type="text"
+            id="mesa-add-search"
+            class="field-input"
+            style="flex:1;min-width:200px"
+            placeholder="🔍 Buscar producto para agregar a esta mesa..."
+          />
+          <div id="mesa-add-running-total" style="font-size:0.86rem;font-weight:800;color:#065f46;background:#ecfdf5;border:1px solid #86efac;padding:0.45rem 0.8rem;border-radius:10px">
+            Cuenta actual: $ 0
+          </div>
+        </div>
+        <div id="mesa-add-products-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:0.6rem;max-height:54vh;overflow-y:auto;padding:0.15rem"></div>
+      </div>
+    </div>
+
+    <!-- MODAL COBRAR Y CERRAR CUENTA DE MESA -->
+    <div class="admin-modal" id="mesa-pay-modal">
+      <div class="admin-modal-card" style="max-width: 480px; width: 94vw">
+        <div class="admin-modal-head">
+          <h3 id="mesa-pay-title">💰 Cobrar Cuenta — Mesa 1</h3>
+          <button type="button" class="btn-secondary" id="btn-close-mesa-pay">Cancelar</button>
+        </div>
+        <div id="mesa-pay-items" style="max-height:220px;overflow-y:auto;border:1px solid #e7e5e4;border-radius:12px;padding:0.65rem;margin-bottom:0.85rem;background:#fafaf9"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:1.1rem;font-weight:800;margin-bottom:0.85rem">
+          <span>Total a Cobrar:</span>
+          <span id="mesa-pay-total">$ 0</span>
+        </div>
+        <div class="payment-pills" id="mesa-pay-method-pills" style="margin-bottom:0.75rem">
+          <button type="button" class="pay-pill active" data-mpay="Efectivo">💵 Efectivo</button>
+          <button type="button" class="pay-pill" data-mpay="Nequi">💜 Nequi</button>
+          <button type="button" class="pay-pill" data-mpay="Llave">🔑 Llave</button>
+        </div>
+        <div class="cash-calc-row" id="mesa-pay-cash-row" style="margin-bottom:0.9rem">
+          <label for="mesa-pay-cash-input" style="font-weight:700">Recibido:</label>
+          <input type="number" id="mesa-pay-cash-input" class="field-input" style="width:120px;height:36px" min="0" step="100" placeholder="0" />
+          <span id="mesa-pay-change" style="font-weight:800;color:#059669">Vuelto: $ 0</span>
+        </div>
+        <button type="button" class="pos-charge-btn" id="btn-confirm-mesa-pay">
+          💰 Cobrar y Cerrar Cuenta
+        </button>
+      </div>
+    </div>
+
+    <!-- MODAL QR DE MESAS PARA IMPRIMIR / PROBAR -->
+    <div class="admin-modal" id="qr-mesas-modal">
+      <div class="admin-modal-card" style="max-width: 720px; width: 94vw">
+        <div class="admin-modal-head">
+          <h3>📱 Códigos QR — Carta en Mesa (Local)</h3>
+          <button type="button" class="btn-secondary" id="btn-close-qr-modal">Cerrar</button>
+        </div>
+        <p style="font-size:0.8rem;color:#57534e;margin-bottom:0.85rem">
+          Cada QR abre la carta del local asignada a su mesa (<code>mesa.html?mesa=X</code>). El pedido entra directo a cocina y su cuenta queda abierta en el POS hasta que la cobres.
+        </p>
+        <div id="qr-mesas-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:0.75rem;max-height:60vh;overflow-y:auto;padding:0.25rem"></div>
       </div>
     </div>
 

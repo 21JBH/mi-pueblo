@@ -62,4 +62,17 @@ public class PublicController {
       @RequestHeader(value = "X-Client-Token", required = false) String token) {
     return orderService.updatePendingDeliveryOrder(orderId, order, token);
   }
+
+  /* --- Carta QR para Mesas en el Local (Cuenta Abierta) --- */
+  @GetMapping("/table-orders")
+  public ResponseEntity<Order> getOpenTableOrder(@RequestParam("table") String table) {
+    return orderService.getOpenTableOrder(table)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.noContent().build());
+  }
+
+  @PostMapping("/table-orders")
+  public Order submitTableOrder(@RequestBody Order order) {
+    return orderService.submitTableQrOrder(order);
+  }
 }

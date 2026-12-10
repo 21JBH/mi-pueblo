@@ -26,7 +26,9 @@ public class Order {
   @Indexed
   private String clientToken;    // Anti-duplicados por cliente mientras status == "nuevo"
 
-  private String paymentMethod;  // "Transferencia (Nequi / Llave)" | "Efectivo" | "Nequi" | "Llave"
+  private String paymentMethod;  // "Transferencia (Nequi / Llave)" | "Efectivo" | "Nequi" | "Llave" | "Cuenta Abierta"
+  @Indexed
+  private String paymentStatus;  // "abierta" | "pendiente" | "pagado"
   @Indexed
   private String status = "nuevo"; // "nuevo" | "preparando" | "listo" | "entregado" | "cancelado"
 
@@ -95,6 +97,8 @@ public class Order {
   public void setClientToken(String clientToken) { this.clientToken = clientToken; }
   public String getPaymentMethod() { return paymentMethod; }
   public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+  public String getPaymentStatus() { return paymentStatus; }
+  public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
   public String getStatus() { return status; }
   public void setStatus(String status) { this.status = status; }
   public List<OrderItem> getItems() { return items; }

@@ -5,6 +5,8 @@ import com.mipueblo.api.model.Product;
 import com.mipueblo.api.repository.OrderRepository;
 import com.mipueblo.api.repository.ProductRepository;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -200,6 +202,9 @@ public class OrderService {
     incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
     incoming.setCreatedAt(Instant.now());
     incoming.setSource("POS Caja");
+    if (incoming.getPaymentStatus() == null || incoming.getPaymentStatus().isBlank()) {
+      incoming.setPaymentStatus("pagado");
+    }
     if (incoming.getStatus() == null || !VALID_STATUSES.contains(incoming.getStatus())) {
       incoming.setStatus("preparando");
     }
@@ -207,6 +212,109 @@ public class OrderService {
 
     Order saved = orderRepo.save(incoming);
     streamService.broadcast("order_created", saved);
+    return saved;
+  }
+
+  private String normalizeTableLabel(String rawTable) {
+    String clean = trimMax(rawTable, 40);
+    if (clean.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El número de mesa es obligatorio.");
+    }
+    if (clean.matches("^\\d+$")) {
+      return "Mesa " + clean;
+    }
+    return clean;
+  }
+
+  public Optional<Order> getOpenTableOrder(String rawTable) {
+    if (rawTable == null || rawTable.isBlank()) return Optional.empty();
+    String tableLabel = normalizeTableLabel(rawTable);
+    String regex = "^" + java.util.regex.Pattern.quote(tableLabel) + "$";
+    return orderRepo.findOpenTableOrders("Salón", regex, "abierta").stream()
+        .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+        .findFirst();
+  }
+
+  /**
+   * Crea o agrega nuevos platos a la cuenta abierta de una mesa escaneada por QR.
+   */
+  public Order submitTableQrOrder(Order incoming) {
+    String tableLabel = normalizeTableLabel(incoming.getTableOrAddress());
+    if (incoming.getItems() == null || incoming.getItems().isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Debes agregar al menos un plato.");
+    }
+
+    String customerName = trimMax(incoming.getCustomerName(), 80);
+    String notes = trimMax(incoming.getNotes(), 250);
+
+    Optional<Order> openOpt = getOpenTableOrder(tableLabel);
+
+    if (openOpt.isPresent()) {
+      Order existing = openOpt.get();
+      List<Order.OrderItem> merged = new ArrayList<>(existing.getItems() != null ? existing.getItems() : List.of());
+      merged.addAll(incoming.getItems());
+      existing.setItems(merged);
+      if (!customerName.isBlank() && (existing.getCustomerName() == null || existing.getCustomerName().isBlank() || existing.getCustomerName().startsWith("Mesa "))) {
+        existing.setCustomerName(customerName);
+      }
+      if (!notes.isBlank()) {
+        String prev = existing.getNotes() != null ? existing.getNotes().trim() : "";
+        existing.setNotes(prev.isBlank() ? notes : trimMax(prev + " | " + notes, 250));
+      }
+      existing.setStatus("nuevo");
+      existing.setPaymentMethod("Cuenta Abierta");
+      existing.setPaymentStatus("abierta");
+      existing.setTotal(recalculateOrderTotal(existing));
+      existing.setUpdatedAt(Instant.now());
+
+      Order saved = orderRepo.save(existing);
+      streamService.broadcast("order_updated", saved);
+      return saved;
+    }
+
+    incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
+    incoming.setCreatedAt(Instant.now());
+    incoming.setSource("QR Mesa");
+    incoming.setServiceType("Salón");
+    incoming.setTableOrAddress(tableLabel);
+    incoming.setCustomerName(customerName.isBlank() ? tableLabel : customerName);
+    incoming.setCustomerPhone("");
+    incoming.setGpsUrl("");
+    incoming.setPaymentMethod("Cuenta Abierta");
+    incoming.setPaymentStatus("abierta");
+    incoming.setStatus("nuevo");
+    incoming.setNotes(notes);
+    incoming.setTotal(recalculateOrderTotal(incoming));
+
+    Order saved = orderRepo.save(incoming);
+    streamService.broadcast("order_created", saved);
+    return saved;
+  }
+
+  /**
+   * Cobra y cierra una cuenta abierta de mesa desde el POS (permitiendo agregar/editar platos antes de cobrar).
+   */
+  public Order payAndCloseOrder(
+      String orderId, String paymentMethod, double cashReceived, List<Order.OrderItem> updatedItems) {
+    Order existing = orderRepo.findById(orderId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada"));
+
+    if (updatedItems != null && !updatedItems.isEmpty()) {
+      existing.setItems(updatedItems);
+    }
+    String cleanPay = trimMax(paymentMethod, 60);
+    existing.setPaymentMethod(cleanPay.isBlank() ? "Efectivo" : cleanPay);
+    existing.setPaymentStatus("pagado");
+    existing.setStatus("entregado");
+    existing.setCashReceived(cashReceived);
+    existing.setTotal(recalculateOrderTotal(existing));
+    if (existing.getCashReceived() <= 0) {
+      existing.setCashReceived(existing.getTotal());
+    }
+    existing.setUpdatedAt(Instant.now());
+
+    Order saved = orderRepo.save(existing);
+    streamService.broadcast("order_updated", saved);
     return saved;
   }
 

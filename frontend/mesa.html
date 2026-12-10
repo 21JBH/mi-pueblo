@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carta en Mesa (QR) — Mi Pueblo</title>
+  <link rel="icon" type="image/jpeg" href="assets/images/logo-mi-pueblo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Londrina+Solid:wght@400;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/menu.css" />
+  <style>
+    .mesa-badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      width: fit-content;
+      justify-self: start;
+      padding: 0.36rem 0.9rem;
+      border-radius: 999px;
+      background: var(--color-purple-deep);
+      color: #ffffff;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      white-space: nowrap;
+      border: 1.5px solid rgba(59, 0, 255, 0.35);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .mesa-badge-pill:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+    .open-tab-banner {
+      margin: 0.75rem 1.25rem 0;
+      padding: 0.8rem 1rem;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+      border: 1.5px solid #86efac;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .open-tab-banner strong {
+      display: block;
+      font-size: 0.86rem;
+      color: #065f46;
+    }
+    .open-tab-banner span {
+      font-size: 0.75rem;
+      color: #047857;
+    }
+    .open-tab-view-btn {
+      height: 36px;
+      padding: 0 0.9rem;
+      border-radius: 999px;
+      border: none;
+      background: #059669;
+      color: #ffffff;
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mesa-toast {
+      position: fixed;
+      bottom: 1.4rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #065f46;
+      color: #ffffff;
+      padding: 0.85rem 1.35rem;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 9999;
+      text-align: center;
+      max-width: 92vw;
+    }
+    .mesa-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .mesa-grid-picker {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.6rem;
+      margin-top: 0.75rem;
+    }
+    .mesa-pick-btn {
+      height: 48px;
+      border-radius: 14px;
+      border: 1.5px solid var(--color-stone-200);
+      background: #ffffff;
+      font-weight: 800;
+      font-size: 0.86rem;
+      color: var(--color-purple-deep);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mesa-pick-btn:hover,
+    .mesa-pick-btn.active {
+      background: var(--color-purple-deep);
+      border-color: var(--color-purple-deep);
+      color: #ffffff;
+    }
+  </style>
+</head>
+
+<body class="menu-app-body">
+  <div class="app-shell">
+    <!-- COLUMNA IZQUIERDA: HEADER + CATEGORÍAS + CATÁLOGO -->
+    <div class="catalog-column">
+      <header class="app-header">
+        <div class="app-header-top">
+          <button type="button" class="mesa-badge-pill" id="btn-change-mesa" title="Cambiar número de mesa">
+            <span>🍽️</span>
+            <span id="header-mesa-label">Mesa 1</span>
+          </button>
+
+          <div class="app-brand-center">
+            <a href="mesa.html" class="app-brand-wordmark"
+              style="display:inline-flex;align-items:center;gap:0.55rem;justify-content:center">
+              <span class="menu-logo-ring" style="width:42px;height:42px;display:inline-block;flex-shrink:0">
+                <img id="menu-brand-logo" src="assets/images/logo-mi-pueblo.jpg" alt="Mi Pueblo" />
+              </span>
+              <span data-brand="name">Mi Pueblo</span>
+            </a>
+            <div class="app-brand-sub">🍽️ Carta en el Local · Escanea, pide y paga al finalizar</div>
+          </div>
+
+          <button type="button" class="header-cart-btn" id="header-cart-btn">
+            <span>🍽️ PEDIDO</span>
+            <span class="header-cart-badge" id="header-cart-badge">0</span>
+          </button>
+        </div>
+
+        <div class="app-search-wrap">
+          <span class="app-search-icon">🔍</span>
+          <input type="text" id="app-search-input" class="app-search-input" placeholder="Buscar en la carta..."
+            autocomplete="off" />
+        </div>
+      </header>
+
+      <!-- Banner de cuenta abierta en esta mesa -->
+      <div class="open-tab-banner" id="open-tab-banner" style="display: none">
+        <div>
+          <strong id="open-tab-title">🧾 Cuenta Abierta — Mesa 1 · $ 0</strong>
+          <span id="open-tab-sub">Puedes seguir agregando platos. Pagas en caja cuando termines.</span>
+        </div>
+        <button type="button" class="open-tab-view-btn" id="btn-view-open-tab">
+          Ver mi cuenta
+        </button>
+      </div>
+
+      <!-- Barra horizontal de categorías -->
+      <nav class="category-bar" id="app-category-bar" aria-label="Categorías de la carta"></nav>
+
+      <!-- Catálogo de productos -->
+      <main class="catalog-main">
+        <div class="catalog-heading-row">
+          <h2 id="catalog-heading-title">Toda la Carta</h2>
+          <span class="catalog-count" id="catalog-count">0 opciones</span>
+        </div>
+
+        <div class="products-grid" id="app-products-grid"></div>
+      </main>
+    </div>
+
+    <!-- Backdrop móvil para el carrito -->
+    <div class="cart-mobile-backdrop" id="cart-mobile-backdrop"></div>
+
+    <!-- COLUMNA DERECHA: SIDEBAR DE PEDIDO EN MESA -->
+    <aside class="cart-sidebar" id="cart-sidebar" aria-label="Pedido en mesa">
+      <div class="cart-header">
+        <div>
+          <div class="cart-eyebrow" id="cart-mesa-eyebrow">🍽️ PEDIDO EN EL LOCAL · MESA 1</div>
+          <h2>Tu Ronda Actual</h2>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.45rem">
+          <button type="button" class="clear-cart-btn" id="clear-cart-btn" style="display: none">
+            Vaciar
+          </button>
+          <button type="button" class="cart-close-mobile" id="cart-close-mobile" aria-label="Cerrar pedido">
+            ×
+          </button>
+        </div>
+      </div>
+
+      <div class="cart-body" id="cart-body"></div>
+
+      <div class="cart-footer">
+        <div class="cart-row">
+          <span id="cart-subtotal-label">Esta ronda (0 ítems):</span>
+          <strong id="cart-subtotal-val">$ 0</strong>
+        </div>
+        <div class="cart-row">
+          <span>🍽️ Servicio en mesa:</span>
+          <strong style="color:#059669">Gratis ($ 0)</strong>
+        </div>
+        <div class="cart-row total">
+          <span>Total de esta ronda:</span>
+          <span id="cart-total-val">$ 0</span>
+        </div>
+        <button type="button" class="checkout-wa-btn" id="open-summary-btn" disabled>
+          <span id="open-summary-label">🍽️ ENVIAR PEDIDO A COCINA</span>
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL 1: PERSONALIZACIÓN DEL PRODUCTO -->
+  <div class="modal-overlay" id="product-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-hero-wrap">
+        <button type="button" class="modal-close-floating" id="product-modal-close"
+          aria-label="Cerrar detalle del plato">
+          ×
+        </button>
+        <img id="modal-product-img" src="" alt="" />
+      </div>
+
+      <div class="modal-scroll">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem">
+          <h1 class="modal-product-title" id="modal-product-title">Nombre del Plato</h1>
+          <strong id="modal-product-base-price" style="font-size: 1.05rem; white-space: nowrap">$ 0</strong>
+        </div>
+        <p class="modal-product-desc" id="modal-product-desc"></p>
+
+        <!-- Adicionales -->
+        <div class="modal-section" id="modal-extras-section">
+          <div class="modal-section-head">
+            <h3>Agrega Adicionales</h3>
+          </div>
+          <p class="modal-section-sub">Opcional · Potencia tu pedido con tus extras favoritos</p>
+          <div class="options-grid" id="modal-extras-grid"></div>
+        </div>
+
+        <!-- Notas -->
+        <div class="modal-section">
+          <div class="modal-section-head">
+            <h3>Notas para cocina</h3>
+          </div>
+          <input
+            type="text"
+            id="modal-notes-input"
+            class="notes-input"
+            maxlength="200"
+            placeholder="Ej: Sin cebolla, término medio, salsa aparte..."
+          />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="modal-qty-pill">
+          <button type="button" id="modal-qty-minus" aria-label="Disminuir cantidad">−</button>
+          <strong id="modal-qty-val">1</strong>
+          <button type="button" id="modal-qty-plus" aria-label="Aumentar cantidad">+</button>
+        </div>
+        <button type="button" class="modal-submit-btn" id="modal-submit-btn">
+          <span class="modal-submit-label" id="modal-submit-label">AGREGAR</span>
+          <span class="modal-submit-price" id="modal-submit-price">$ 0</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: CONFIRMAR ENVÍO A COCINA (CUENTA ABIERTA EN MESA) -->
+  <div class="modal-overlay" id="summary-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="summary-header">
+        <div>
+          <div class="cart-eyebrow" id="summary-mesa-eyebrow">🍽️ CUENTA ABIERTA · MESA 1</div>
+          <h2 style="font-size: 1.35rem; font-weight: 800">Enviar Pedido a Cocina</h2>
+        </div>
+        <button type="button" class="summary-close-btn" id="summary-modal-close" aria-label="Cerrar">×</button>
+      </div>
+
+      <div class="modal-scroll">
+        <div id="summary-items-list"></div>
+
+        <div class="delivery-form-section">
+          <h3 class="delivery-sec-title">🍽️ Datos de la Mesa (Opcional)</h3>
+          <div class="delivery-field">
+            <label for="mesa-customer-name">Tu Nombre (Opcional)</label>
+            <input
+              type="text"
+              id="mesa-customer-name"
+              class="notes-input"
+              maxlength="80"
+              placeholder="Ej: Juan (para llevar el pedido a tu puesto)"
+            />
+          </div>
+          <div class="delivery-field">
+            <label for="mesa-order-notes">Nota general para cocina (Opcional)</label>
+            <input
+              type="text"
+              id="mesa-order-notes"
+              class="notes-input"
+              maxlength="200"
+              placeholder="Ej: Traer cubiertos extra o servilletas"
+            />
+          </div>
+          <div style="font-size:0.78rem;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:0.65rem 0.85rem;margin-top:0.5rem;font-weight:600">
+            🧾 Tu cuenta de <strong id="summary-mesa-name">Mesa 1</strong> quedará abierta en caja. Puedes seguir pidiendo más platos y pagar todo junto al terminar.
+          </div>
+        </div>
+      </div>
+
+      <div class="cart-footer">
+        <div class="cart-row total" style="margin-bottom: 0.85rem">
+          <span>Total de esta ronda:</span>
+          <span id="summary-total-val">$ 0</span>
+        </div>
+        <button type="button" class="checkout-wa-btn" id="send-kitchen-btn">
+          <span id="send-kitchen-label">🍽️ ENVIAR A COCINA AHORA →</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: VER MI CUENTA ABIERTA ACTUAL -->
+  <div class="modal-overlay" id="open-tab-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="summary-header">
+        <div>
+          <div class="cart-eyebrow" id="tab-modal-eyebrow">🧾 CUENTA ABIERTA</div>
+          <h2 style="font-size: 1.3rem; font-weight: 800" id="tab-modal-title">Tu Cuenta en Mesa</h2>
+        </div>
+        <button type="button" class="summary-close-btn" id="open-tab-modal-close" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-scroll" id="open-tab-items-list"></div>
+      <div class="cart-footer">
+        <div class="cart-row total" style="margin-bottom: 0.6rem">
+          <span>Total acumulado:</span>
+          <span id="open-tab-total-val">$ 0</span>
+        </div>
+        <div style="font-size:0.78rem;color:#57534e;text-align:center">
+          Cuando termines, acércate a caja o avísale al mesero para pagar tu cuenta.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: SELECTOR DE MESA (si no viene ?mesa= en el QR o desea cambiar) -->
+  <div class="modal-overlay" id="mesa-picker-modal" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 440px">
+      <div class="summary-header">
+        <div>
+          <div class="cart-eyebrow">🍽️ PEDIDO EN EL LOCAL</div>
+          <h2 style="font-size: 1.25rem; font-weight: 800">Selecciona tu Mesa</h2>
+        </div>
+        <button type="button" class="summary-close-btn" id="mesa-picker-close" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-scroll">
+        <p style="font-size: 0.82rem; color: #57534e">
+          Toca el número de mesa donde estás ubicado para abrir tu cuenta y enviar tus pedidos directo a cocina.
+        </p>
+        <div class="mesa-grid-picker" id="mesa-grid-picker"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mesa-toast" id="mesa-toast"></div>
+
+  <script src="data/config.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/mesa.js"></script>
+</body>
+
+</html>

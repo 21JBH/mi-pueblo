@@ -1000,6 +1000,46 @@ body.admin-body {
   margin: 0.65rem 0;
 }
 
+.t-center {
+  text-align: center;
+}
+
+.t-brand {
+  font-size: 1.05rem;
+}
+
+.t-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.2rem 0;
+}
+
+.t-item-name {
+  flex: 1;
+}
+
+.t-item-price {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.t-sub {
+  font-size: 0.74rem;
+  padding-left: 0.65rem;
+  color: #57534e;
+}
+
+.t-total {
+  font-weight: 800;
+  font-size: 0.96rem;
+}
+
+.t-foot {
+  font-size: 0.75rem;
+}
+
 .form-stack {
   padding: 1.25rem;
   display: flex;

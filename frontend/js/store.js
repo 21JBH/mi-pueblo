@@ -13,6 +13,7 @@ window.AppStore = (function () {
     SITE: "tm_store_site_v3",
     SEQ: "tm_store_order_seq_v1",
     CLIENT_TOKEN: "tm_client_token_v1",
+    TABLES: "tm_store_qr_tables_v1",
   };
 
   let apiOnline = false;
@@ -470,6 +471,7 @@ window.AppStore = (function () {
       tableOrAddress: payload.tableOrAddress || "Barra",
       customerName: payload.customerName || "Cliente General",
       paymentMethod: payload.paymentMethod || "Efectivo",
+      paymentStatus: payload.paymentStatus || (payload.source === "POS Caja" ? "pagado" : "pendiente"),
       status: payload.status || "nuevo",
       items: payload.items || [],
       total: Number(payload.total || 0),
@@ -483,10 +485,39 @@ window.AppStore = (function () {
       orders.unshift(order);
     }
     saveOrders(orders);
-    if (order.source === "POS Caja" && activeAdminUser && existingIdx < 0) {
-      apiFetch("/admin/orders/pos", { method: "POST", body: JSON.stringify(order) }).catch(() => {});
-    }
     return order;
+  }
+
+  async function submitPosOrder(payload) {
+    const body = {
+      source: "POS Caja",
+      serviceType: payload.serviceType || "Salón",
+      tableOrAddress: payload.tableOrAddress || "Barra",
+      customerName: payload.customerName || "Cliente Caja",
+      paymentMethod: payload.paymentMethod || "Efectivo",
+      paymentStatus: payload.paymentStatus || "pagado",
+      status: payload.status || "preparando",
+      items: payload.items || [],
+      total: Number(payload.total || 0),
+      cashReceived: Number(payload.cashReceived || payload.total || 0),
+      notes: payload.notes || "",
+    };
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch("/admin/orders/pos", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          createOrder(saved);
+          return saved;
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
+    return createOrder(body);
   }
 
   function updateOrder(orderId, partial) {
@@ -502,18 +533,40 @@ window.AppStore = (function () {
     return updatedOrder;
   }
 
-  function updateOrderStatus(orderId, newStatus) {
+  const pendingStatusLocks = new Map();
+
+  async function updateOrderStatus(orderId, newStatus) {
+    pendingStatusLocks.set(orderId, newStatus);
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch(`/admin/orders/${encodeURIComponent(orderId)}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: newStatus }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          createOrder(saved);
+          setTimeout(() => {
+            if (pendingStatusLocks.get(orderId) === newStatus) {
+              pendingStatusLocks.delete(orderId);
+            }
+          }, 800);
+          return getOrders();
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
     const orders = getOrders().map((o) =>
       o.id === orderId ? { ...o, status: newStatus } : o
     );
     saveOrders(orders);
-    if (activeAdminUser) {
-      apiFetch(`/admin/orders/${encodeURIComponent(orderId)}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: newStatus }),
-      }).catch(() => {});
-    }
-    return orders;
+    setTimeout(() => {
+      if (pendingStatusLocks.get(orderId) === newStatus) {
+        pendingStatusLocks.delete(orderId);
+      }
+    }, 800);
+    return getOrders();
   }
 
   /* --- Sync Async con Backend Spring Boot --- */
@@ -563,6 +616,173 @@ window.AppStore = (function () {
     return existingOrderId ? updateOrder(existingOrderId, payload) : createOrder(payload);
   }
 
+  /* --- Mesas QR en el Local (Cuenta Abierta) --- */
+  const DEFAULT_QR_TABLES = [
+    { id: "mesa-1", name: "Mesa 1" },
+    { id: "mesa-2", name: "Mesa 2" },
+    { id: "mesa-3", name: "Mesa 3" },
+    { id: "mesa-4", name: "Mesa 4" },
+  ];
+
+  function getQrTables() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEYS.TABLES) || "null");
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+    } catch {
+      /* fallback */
+    }
+    localStorage.setItem(KEYS.TABLES, JSON.stringify(DEFAULT_QR_TABLES));
+    return DEFAULT_QR_TABLES.map((t) => ({ ...t }));
+  }
+
+  function saveQrTables(tables) {
+    const clean = Array.isArray(tables) ? tables : DEFAULT_QR_TABLES;
+    localStorage.setItem(KEYS.TABLES, JSON.stringify(clean));
+    return clean;
+  }
+
+  function addQrTable(name) {
+    const list = getQrTables();
+    const cleanName = String(name || "").trim() || `Mesa ${list.length + 1}`;
+    const id = "mesa-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5);
+    const created = { id, name: cleanName };
+    list.push(created);
+    saveQrTables(list);
+    return created;
+  }
+
+  function renameQrTable(id, newName) {
+    const clean = String(newName || "").trim();
+    if (!clean) return getQrTables();
+    const list = getQrTables().map((t) => (t.id === id ? { ...t, name: clean } : t));
+    return saveQrTables(list);
+  }
+
+  function deleteQrTable(id) {
+    const list = getQrTables().filter((t) => t.id !== id);
+    return saveQrTables(list);
+  }
+
+  function normalizeTableLabel(raw) {
+    const clean = String(raw || "").trim();
+    if (!clean) return "Mesa 1";
+    return /^\d+$/.test(clean) ? `Mesa ${clean}` : clean;
+  }
+
+  function getOpenTableOrders() {
+    return getOrders().filter(
+      (o) =>
+        o.serviceType === "Salón" &&
+        o.paymentStatus === "abierta" &&
+        o.status !== "cancelado"
+    );
+  }
+
+  async function fetchOpenTableOrder(tableLabel) {
+    const table = normalizeTableLabel(tableLabel);
+    try {
+      const res = await apiFetch(`/public/table-orders?table=${encodeURIComponent(table)}`, {
+        method: "GET",
+      });
+      if (res.status === 200) {
+        return await res.json();
+      }
+      if (res.status === 204) {
+        return null;
+      }
+    } catch {
+      /* fallback local */
+    }
+    return (
+      getOpenTableOrders().find(
+        (o) => String(o.tableOrAddress || "").toLowerCase() === table.toLowerCase()
+      ) || null
+    );
+  }
+
+  async function submitTableQrOrder(payload) {
+    const table = normalizeTableLabel(payload.tableOrAddress);
+    const body = {
+      source: "QR Mesa",
+      serviceType: "Salón",
+      tableOrAddress: table,
+      customerName: payload.customerName || table,
+      paymentMethod: "Cuenta Abierta",
+      paymentStatus: "abierta",
+      status: "nuevo",
+      items: payload.items || [],
+      total: Number(payload.total || 0),
+      notes: payload.notes || "",
+    };
+    try {
+      const res = await apiFetch("/public/table-orders", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        createOrder(saved);
+        return saved;
+      }
+    } catch {
+      /* fallback local */
+    }
+    // Fallback local: acumular en la cuenta abierta si ya existe para esa mesa
+    const existingOpen = getOpenTableOrders().find(
+      (o) => String(o.tableOrAddress || "").toLowerCase() === table.toLowerCase()
+    );
+    if (existingOpen) {
+      const mergedItems = [...(existingOpen.items || []), ...(body.items || [])];
+      const newTotal = mergedItems.reduce((acc, it) => acc + Number(it.unitPrice || 0) * Number(it.qty || 1), 0);
+      return updateOrder(existingOpen.id, {
+        items: mergedItems,
+        total: newTotal,
+        status: "nuevo",
+        paymentStatus: "abierta",
+        paymentMethod: "Cuenta Abierta",
+        notes: [existingOpen.notes, body.notes].filter(Boolean).join(" | "),
+      });
+    }
+    return createOrder(body);
+  }
+
+  async function payOpenTableOrder(orderId, { paymentMethod, cashReceived, items }) {
+    const cleanItems = Array.isArray(items) ? items : [];
+    const total = cleanItems.reduce(
+      (acc, it) => acc + Number(it.unitPrice || 0) * Number(it.qty || 1),
+      0
+    );
+    const updatedLocal = updateOrder(orderId, {
+      items: cleanItems,
+      total,
+      paymentMethod: paymentMethod || "Efectivo",
+      cashReceived: Number(cashReceived || total),
+      paymentStatus: "pagado",
+      status: "entregado",
+    });
+
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch(`/admin/orders/${encodeURIComponent(orderId)}/pay`, {
+          method: "POST",
+          body: JSON.stringify({
+            paymentMethod: paymentMethod || "Efectivo",
+            cashReceived: Number(cashReceived || total),
+            items: cleanItems,
+          }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          createOrder(saved);
+          return saved;
+        }
+      } catch {
+        /* local already updated */
+      }
+    }
+    return updatedLocal;
+  }
+
   async function syncAdminFromApi() {
     if (!activeAdminUser) return false;
     try {
@@ -606,6 +826,11 @@ window.AppStore = (function () {
         es.addEventListener(evName, (ev) => {
           try {
             const order = JSON.parse(ev.data);
+            // Evitar que un evento SSE retrasado sobrescriba un cambio de estado recién disparado localmente
+            if (evName === "order_status" && pendingStatusLocks.has(order.id)) {
+              const lockedStatus = pendingStatusLocks.get(order.id);
+              if (order.status !== lockedStatus) return;
+            }
             const all = getOrders();
             const idx = all.findIndex((o) => o.id === order.id);
             if (idx >= 0) {
@@ -664,10 +889,20 @@ window.AppStore = (function () {
     getOrders,
     getOrderById,
     createOrder,
+    submitPosOrder,
     updateOrder,
     updateOrderStatus,
     syncPublicFromApi,
     submitPublicOrder,
+    getQrTables,
+    saveQrTables,
+    addQrTable,
+    renameQrTable,
+    deleteQrTable,
+    getOpenTableOrders,
+    fetchOpenTableOrder,
+    submitTableQrOrder,
+    payOpenTableOrder,
     syncAdminFromApi,
     subscribeOmsStream,
     resetAllDemoData,
