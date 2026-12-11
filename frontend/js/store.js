@@ -7,7 +7,7 @@
  */
 window.AppStore = (function () {
   const KEYS = {
-    PRODUCTS: "tm_store_products_v3",
+    PRODUCTS: "tm_store_products_v4",
     ORDERS: "tm_store_orders_v1",
     BRAND: "tm_store_brand_v3",
     SITE: "tm_store_site_v3",
@@ -307,7 +307,28 @@ window.AppStore = (function () {
       return p;
     });
     saveProducts(list);
-    if (toggled) syncProductToApi(toggled);
+    if (toggled && activeAdminUser) {
+      apiFetch(`/admin/products/${encodeURIComponent(productId)}/availability`, {
+        method: "PATCH",
+        body: JSON.stringify({ available: toggled.available !== false }),
+      }).catch(() => syncProductToApi(toggled));
+    }
+    return list;
+  }
+
+  function setCategoryAvailability(category, available) {
+    const list = getProducts().map((p) =>
+      String(p.category || "").toLowerCase() === String(category || "").toLowerCase()
+        ? { ...p, available: Boolean(available) }
+        : p
+    );
+    saveProducts(list);
+    if (activeAdminUser) {
+      apiFetch(`/admin/products/category/${encodeURIComponent(category)}/availability`, {
+        method: "PATCH",
+        body: JSON.stringify({ available: Boolean(available) }),
+      }).catch(() => {});
+    }
     return list;
   }
 
@@ -364,60 +385,14 @@ window.AppStore = (function () {
 
   /* --- Orders (OMS & POS) --- */
   function nextOrderCode() {
-    const current = Number(localStorage.getItem(KEYS.SEQ) || "104");
+    const current = Number(localStorage.getItem(KEYS.SEQ) || "100");
     const next = current + 1;
     localStorage.setItem(KEYS.SEQ, String(next));
     return `ORD-${String(next).padStart(4, "0")}`;
   }
 
   function seedDemoOrders() {
-    const now = Date.now();
-    return [
-      {
-        id: "ORD-0104",
-        createdAt: new Date(now - 4 * 60 * 1000).toISOString(),
-        source: "Carta Digital",
-        serviceType: "Delivery",
-        tableOrAddress: "Av. Larco 450, Dpto 302",
-        customerName: "Camila Rojas (300 456 7890)",
-        paymentMethod: "Transferencia (Nequi / Llave)",
-        status: "nuevo",
-        items: [
-          {
-            name: "Doble Smash Cheddar & Tocino",
-            qty: 2,
-            unitPrice: 29.0,
-            extras: [{ name: "Porción de Queso Cheddar", price: 3.0 }],
-            notes: "",
-          },
-        ],
-        total: 58.0,
-        cashReceived: 58.0,
-        notes: "Tocar timbre 302",
-      },
-      {
-        id: "ORD-0101",
-        createdAt: new Date(now - 52 * 60 * 1000).toISOString(),
-        source: "Carta Digital",
-        serviceType: "Delivery",
-        tableOrAddress: "Jr. Las Flores 218",
-        customerName: "Mateo Silva (301 222 3344)",
-        paymentMethod: "Efectivo",
-        status: "entregado",
-        items: [
-          {
-            name: "Crispy Chicken Burger XL",
-            qty: 1,
-            unitPrice: 25.0,
-            extras: [],
-            notes: "",
-          },
-        ],
-        total: 25.0,
-        cashReceived: 50.0,
-        notes: "",
-      },
-    ];
+    return [];
   }
 
   function dedupeOrders(list) {
@@ -851,6 +826,183 @@ window.AppStore = (function () {
     }
   }
 
+  /* --- Caja / Turnos, Egresos y Arqueo --- */
+  const CASH_OPEN_KEY = "tm_cash_shift_open_v1";
+  const CASH_HIST_KEY = "tm_cash_shift_history_v1";
+
+  function computeLocalShiftTotals(shift) {
+    const from = new Date(shift.openedAt || 0).getTime();
+    const to = shift.closedAt ? new Date(shift.closedAt).getTime() : Date.now();
+    let cashSales = 0;
+    let transferSales = 0;
+    let deliverySales = 0;
+    let ordersCount = 0;
+    for (const o of getOrders()) {
+      if (o.status === "cancelado" || o.paymentStatus === "abierta") continue;
+      const ts = new Date(o.updatedAt || o.createdAt || 0).getTime();
+      if (ts < from || ts > to) continue;
+      ordersCount++;
+      const pm = String(o.paymentMethod || "").toLowerCase();
+      if (pm.includes("efectivo")) cashSales += Number(o.total || 0);
+      else transferSales += Number(o.total || 0);
+      if (o.serviceType === "Delivery") deliverySales += Number(o.total || 0);
+    }
+    const totalExpenses = (shift.expenses || []).reduce((acc, e) => acc + Number(e.amount || 0), 0);
+    return {
+      ...shift,
+      cashSales,
+      transferSales,
+      deliverySales,
+      ordersCount,
+      totalExpenses,
+      expectedCash: Number(shift.openingCash || 0) + cashSales - totalExpenses,
+    };
+  }
+
+  async function getCurrentCashShift() {
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch("/admin/cash/current");
+        if (res.status === 200) {
+          const data = await res.json();
+          localStorage.setItem(CASH_OPEN_KEY, JSON.stringify(data));
+          return data;
+        }
+        if (res.status === 204) {
+          localStorage.removeItem(CASH_OPEN_KEY);
+          return null;
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(CASH_OPEN_KEY) || "null");
+      return saved ? computeLocalShiftTotals(saved) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function openCashShift(openingCash) {
+    const base = Math.max(0, Number(openingCash) || 0);
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch("/admin/cash/open", {
+          method: "POST",
+          body: JSON.stringify({ openingCash: base }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          localStorage.setItem(CASH_OPEN_KEY, JSON.stringify(saved));
+          return saved;
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
+    const local = computeLocalShiftTotals({
+      id: "CAJA-" + Date.now().toString(36).slice(-5).toUpperCase(),
+      status: "abierta",
+      openedAt: new Date().toISOString(),
+      openedBy: activeAdminUser?.email || "Administrador",
+      openingCash: base,
+      expenses: [],
+    });
+    localStorage.setItem(CASH_OPEN_KEY, JSON.stringify(local));
+    return local;
+  }
+
+  async function addCashExpense(concept, amount) {
+    const cleanConcept = String(concept || "").trim();
+    const val = Number(amount || 0);
+    if (!cleanConcept || val <= 0) return null;
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch("/admin/cash/expense", {
+          method: "POST",
+          body: JSON.stringify({ concept: cleanConcept, amount: val }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          localStorage.setItem(CASH_OPEN_KEY, JSON.stringify(saved));
+          return saved;
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
+    const cur = JSON.parse(localStorage.getItem(CASH_OPEN_KEY) || "null");
+    if (!cur) return null;
+    cur.expenses = cur.expenses || [];
+    cur.expenses.unshift({
+      id: "EG-" + Date.now().toString(36).slice(-4).toUpperCase(),
+      concept: cleanConcept,
+      amount: val,
+      recordedBy: activeAdminUser?.email || "Administrador",
+      createdAt: new Date().toISOString(),
+    });
+    const updated = computeLocalShiftTotals(cur);
+    localStorage.setItem(CASH_OPEN_KEY, JSON.stringify(updated));
+    return updated;
+  }
+
+  async function closeCashShift(countedCash, notes = "") {
+    const counted = Math.max(0, Number(countedCash) || 0);
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch("/admin/cash/close", {
+          method: "POST",
+          body: JSON.stringify({ countedCash: counted, notes: String(notes || "").trim() }),
+        });
+        if (res.ok) {
+          const closed = await res.json();
+          localStorage.removeItem(CASH_OPEN_KEY);
+          const hist = JSON.parse(localStorage.getItem(CASH_HIST_KEY) || "[]");
+          hist.unshift(closed);
+          localStorage.setItem(CASH_HIST_KEY, JSON.stringify(hist));
+          return closed;
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
+    const cur = JSON.parse(localStorage.getItem(CASH_OPEN_KEY) || "null");
+    if (!cur) return null;
+    cur.closedAt = new Date().toISOString();
+    cur.closedBy = activeAdminUser?.email || "Administrador";
+    const finalized = computeLocalShiftTotals(cur);
+    finalized.status = "cerrada";
+    finalized.countedCash = counted;
+    finalized.difference = counted - finalized.expectedCash;
+    finalized.notes = String(notes || "").trim();
+    localStorage.removeItem(CASH_OPEN_KEY);
+    const hist = JSON.parse(localStorage.getItem(CASH_HIST_KEY) || "[]");
+    hist.unshift(finalized);
+    localStorage.setItem(CASH_HIST_KEY, JSON.stringify(hist));
+    return finalized;
+  }
+
+  async function getCashHistory() {
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch("/admin/cash/history");
+        if (res.ok) {
+          const list = await res.json();
+          localStorage.setItem(CASH_HIST_KEY, JSON.stringify(list));
+          return list;
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
+    try {
+      return JSON.parse(localStorage.getItem(CASH_HIST_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  }
+
   function resetAllDemoData() {
     localStorage.removeItem(KEYS.PRODUCTS);
     localStorage.removeItem(KEYS.ORDERS);
@@ -883,6 +1035,7 @@ window.AppStore = (function () {
     getProducts,
     saveProducts,
     toggleProductAvailability,
+    setCategoryAvailability,
     upsertProduct,
     deleteProduct,
     saveSettingsToApi,
@@ -905,6 +1058,11 @@ window.AppStore = (function () {
     payOpenTableOrder,
     syncAdminFromApi,
     subscribeOmsStream,
+    getCurrentCashShift,
+    openCashShift,
+    addCashExpense,
+    closeCashShift,
+    getCashHistory,
     resetAllDemoData,
   };
 })();

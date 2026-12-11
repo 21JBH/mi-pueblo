@@ -101,6 +101,27 @@ public class AdminController {
     return Map.of("deleted", id);
   }
 
+  public record AvailabilityPatch(boolean available) {}
+
+  @PatchMapping("/products/{id}/availability")
+  public Product toggleAvailability(@PathVariable String id, @RequestBody AvailabilityPatch patch) {
+    Product p = productRepo.findById(id)
+        .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.NOT_FOUND, "Producto no encontrado"));
+    p.setAvailable(patch.available());
+    return productRepo.save(p);
+  }
+
+  @PatchMapping("/products/category/{category}/availability")
+  public List<Product> toggleCategoryAvailability(
+      @PathVariable String category, @RequestBody AvailabilityPatch patch) {
+    List<Product> matches = productRepo.findAll().stream()
+        .filter(p -> category.equalsIgnoreCase(p.getCategory()))
+        .peek(p -> p.setAvailable(patch.available()))
+        .toList();
+    return productRepo.saveAll(matches);
+  }
+
   /* --- Business & Site Settings --- */
   @GetMapping("/settings")
   public BusinessConfig readSettings() {

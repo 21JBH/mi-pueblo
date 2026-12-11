@@ -86,6 +86,10 @@
             <span class="nav-item-left"><span>🍽️</span><span>Mesas QR</span></span>
             <span class="nav-badge" id="mesas-open-badge" style="display: none">0</span>
           </button>
+          <button type="button" class="nav-item-btn" data-view="cash">
+            <span class="nav-item-left"><span>💰</span><span>Caja / Turnos</span></span>
+            <span class="nav-badge" id="cash-open-badge" style="display: none; background: #059669; color: #fff">ON</span>
+          </button>
           <button type="button" class="nav-item-btn" data-view="catalog">
             <span class="nav-item-left"><span>🍔</span><span>Catálogo / Menú</span></span>
           </button>
@@ -126,6 +130,16 @@
         <div class="admin-views-wrap">
           <!-- ==================== 1. DASHBOARD ==================== -->
           <section class="admin-view active" id="view-dashboard">
+            <div class="oms-toolbar" style="margin-bottom: 1rem; flex-wrap: wrap; gap: 0.6rem">
+              <div class="oms-filter-pills" id="dash-range-pills">
+                <button type="button" class="pos-cat-btn active" data-dash-range="today">📅 Hoy</button>
+                <button type="button" class="pos-cat-btn" data-dash-range="week">📆 Esta Semana</button>
+                <button type="button" class="pos-cat-btn" data-dash-range="month">🗓️ Este Mes</button>
+                <button type="button" class="pos-cat-btn" data-dash-range="all">📊 Todo</button>
+              </div>
+              <span id="dash-range-label" style="font-size: 0.78rem; color: #57534e; font-weight: 700"></span>
+            </div>
+
             <div class="kpi-grid" id="dashboard-kpis"></div>
 
             <div class="dash-grid">
@@ -149,13 +163,32 @@
 
               <div class="panel-card">
                 <div class="panel-card-head">
+                  <h3>💳 Métodos de Pago y Canales</h3>
+                </div>
+                <div id="dash-payment-methods"></div>
+                <div class="panel-card-head" style="margin-top: 1.25rem">
                   <h3>Ventas por Canal</h3>
                 </div>
                 <div id="dash-channels"></div>
-                <div class="panel-card-head" style="margin-top: 1.5rem">
-                  <h3>Platos Más Vendidos</h3>
+                <div class="panel-card-head" style="margin-top: 1.25rem">
+                  <h3>🏆 Top Productos Más Vendidos</h3>
                 </div>
                 <div id="dash-top-dishes"></div>
+              </div>
+            </div>
+
+            <div class="dash-grid" style="margin-top: 1.25rem">
+              <div class="panel-card">
+                <div class="panel-card-head">
+                  <h3>⏰ Horas Pico (Pedidos por Franja Horaria)</h3>
+                </div>
+                <div id="dash-peak-hours"></div>
+              </div>
+              <div class="panel-card">
+                <div class="panel-card-head">
+                  <h3>📅 Días Más Fuertes de la Semana (Lun–Dom)</h3>
+                </div>
+                <div id="dash-weekdays"></div>
               </div>
             </div>
           </section>
@@ -259,13 +292,18 @@
                 <button type="button" class="pos-cat-btn" data-filter="QR Mesa">🍽️ Mesas QR</button>
                 <button type="button" class="pos-cat-btn" data-filter="POS Caja">🖥️ POS Caja</button>
               </div>
-              <input
-                type="text"
-                id="oms-search"
-                class="field-input"
-                style="width: 260px"
-                placeholder="Buscar #ORD, cliente o dirección..."
-              />
+              <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+                <button type="button" class="btn-secondary" id="oms-go-86" style="height:36px;padding:0 0.85rem;font-size:0.78rem;color:#b91c1c;border-color:#fecaca;background:#fef2f2">
+                  🚫 Agotados (86)
+                </button>
+                <input
+                  type="text"
+                  id="oms-search"
+                  class="field-input"
+                  style="width: 240px"
+                  placeholder="Buscar #ORD, cliente o dirección..."
+                />
+              </div>
             </div>
 
             <div class="oms-board" id="oms-board"></div>
@@ -309,11 +347,124 @@
             <div id="mesas-qr-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:1rem"></div>
           </section>
 
+          <!-- ==================== 3C. CAJA / TURNOS, EGRESOS Y ARQUEO ==================== -->
+          <section class="admin-view" id="view-cash">
+            <div id="cash-closed-panel" class="panel-card" style="max-width:520px;margin:0 auto 1.25rem;padding:1.5rem;text-align:center">
+              <div style="font-size:2rem;margin-bottom:0.4rem">💰</div>
+              <h2 style="margin:0 0 0.35rem;font-size:1.25rem;font-weight:800">Apertura de Turno de Caja</h2>
+              <p style="font-size:0.82rem;color:#57534e;margin:0 0 1.1rem">
+                Registra la base inicial en efectivo (dinero para dar vueltas) para iniciar el conteo automático de ventas, egresos y arqueo del turno.
+              </p>
+              <div style="display:flex;gap:0.6rem;justify-content:center;align-items:center;flex-wrap:wrap">
+                <input
+                  type="number"
+                  id="cash-opening-input"
+                  class="field-input"
+                  style="width:200px;height:42px;font-weight:800"
+                  min="0"
+                  step="1000"
+                  placeholder="Ej: 100000"
+                  value="100000"
+                />
+                <button type="button" class="btn-primary" id="btn-open-cash-shift" style="height:42px;padding:0 1.2rem">
+                  🔓 Abrir Turno de Caja
+                </button>
+              </div>
+            </div>
+
+            <div id="cash-open-panel" style="display:none">
+              <div class="kpi-grid" id="cash-live-kpis"></div>
+
+              <div class="dash-grid" style="margin-top:1rem">
+                <!-- Egresos Menores -->
+                <div class="panel-card">
+                  <div class="panel-card-head">
+                    <h3>💸 Registrar Egreso de Caja</h3>
+                  </div>
+                  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.85rem">
+                    <input
+                      type="text"
+                      id="cash-expense-concept"
+                      class="field-input"
+                      style="flex:2;min-width:170px"
+                      placeholder="Ej: Bolsas, hielo, pago domiciliario..."
+                    />
+                    <input
+                      type="number"
+                      id="cash-expense-amount"
+                      class="field-input"
+                      style="flex:1;min-width:110px"
+                      min="100"
+                      step="500"
+                      placeholder="Monto $"
+                    />
+                    <button type="button" class="btn-primary" id="btn-add-cash-expense">Registrar</button>
+                  </div>
+                  <div id="cash-expenses-list" style="display:flex;flex-direction:column;gap:0.45rem;max-height:240px;overflow-y:auto"></div>
+                </div>
+
+                <!-- Cierre y Cuadre -->
+                <div class="panel-card">
+                  <div class="panel-card-head">
+                    <h3>🔒 Cierre y Arqueo de Turno</h3>
+                  </div>
+                  <div id="cash-expected-formula" style="font-size:0.8rem;color:#57534e;background:#fafaf9;border:1px solid #e7e5e4;border-radius:10px;padding:0.65rem 0.8rem;margin-bottom:0.85rem"></div>
+                  <div class="form-group">
+                    <label for="cash-counted-input">Efectivo físico contado en caja ($)</label>
+                    <input type="number" id="cash-counted-input" class="field-input" min="0" step="500" placeholder="Ingresa el total contado..." />
+                  </div>
+                  <div id="cash-diff-preview" style="font-size:0.9rem;font-weight:800;padding:0.6rem 0.85rem;border-radius:10px;margin-bottom:0.85rem;background:#f5f5f4;color:#44403c">
+                    Ingresa el efectivo contado para ver el cuadre.
+                  </div>
+                  <div class="form-group">
+                    <label for="cash-close-notes">Observaciones del cierre (Opcional)</label>
+                    <input type="text" id="cash-close-notes" class="field-input" placeholder="Ej: Turno noche sin novedades" />
+                  </div>
+                  <button type="button" class="pos-charge-btn" id="btn-close-cash-shift">
+                    🔒 Cerrar Turno e Imprimir Ticket de Cierre
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Historial de Cierres de Caja -->
+            <div class="panel-card" style="margin-top:1.25rem">
+              <div class="panel-card-head">
+                <h3>🧾 Historial de Cierres de Caja</h3>
+                <span class="oms-col-count" id="cash-history-count" style="background:var(--color-stone-100)">0</span>
+              </div>
+              <div style="overflow-x:auto">
+                <table class="catalog-table">
+                  <thead>
+                    <tr>
+                      <th>Turno / Cierre</th>
+                      <th>Base + Efectivo</th>
+                      <th>Nequi / Transf.</th>
+                      <th>Egresos</th>
+                      <th>Esperado vs Contado</th>
+                      <th>Cuadre</th>
+                      <th>Ticket</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cash-history-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
           <!-- ==================== 4. CATÁLOGO / MENÚ ==================== -->
           <section class="admin-view" id="view-catalog">
             <div class="oms-toolbar">
               <h2 style="font-size: 1.1rem; font-weight: 800">Productos en Carta Digital &amp; POS</h2>
               <button type="button" class="btn-primary" id="btn-new-product">+ Nuevo Plato</button>
+            </div>
+            <!-- Barra rápida de 86 / Agotado por Categoría -->
+            <div class="panel-card" style="padding:0.85rem 1rem;margin-bottom:1rem">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;flex-wrap:wrap">
+                <strong style="font-size:0.84rem">🚫 Pausa Rápida por Categoría (86 en Cocina)</strong>
+                <span style="font-size:0.74rem;color:#78716c">Toca una categoría para pausar o reactivar todos sus platos en 1 clic</span>
+              </div>
+              <div id="catalog-86-cats" style="display:flex;gap:0.5rem;flex-wrap:wrap"></div>
             </div>
             <div class="catalog-table-wrap">
               <table class="catalog-table">
@@ -613,6 +764,9 @@
                 <option value="assets/images/dish-classic.jpg">Plato Clásico</option>
                 <option value="assets/images/dish-wings.jpg">Alitas Glaseadas</option>
                 <option value="assets/images/dish-box.jpg">Box Compartir</option>
+                <option value="assets/images/dish-perro.jpg">Perro Caliente</option>
+                <option value="assets/images/drinks-gaseosas.jpg">Gaseosas &amp; Bebidas</option>
+                <option value="assets/images/drinks-granizados.jpg">Jugos, Granizados &amp; Sodas</option>
                 <option value="assets/images/lifestyle-feast.jpg">Mesa / Bebidas</option>
               </select>
               <label class="btn-secondary" style="cursor: pointer; white-space: nowrap">

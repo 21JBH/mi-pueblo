@@ -59,6 +59,7 @@
     pos: "Punto de Venta (POS)",
     oms: "Pedidos (OMS)",
     mesas: "Mesas QR y Cuentas Abiertas",
+    cash: "Caja / Turnos y Arqueo",
     catalog: "Catálogo / Menú",
     settings: "Configuración del Negocio",
   };
@@ -81,34 +82,72 @@
   });
   document.getElementById("quick-go-pos").addEventListener("click", () => switchView("pos"));
   document.getElementById("dash-go-oms").addEventListener("click", () => switchView("oms"));
+  document.getElementById("oms-go-86")?.addEventListener("click", () => switchView("catalog"));
   document.getElementById("sidebar-mobile-toggle").addEventListener("click", () => {
     document.getElementById("admin-sidebar").classList.toggle("open");
   });
 
-  /* --- 1. RENDER DASHBOARD --- */
+  /* --- 1. RENDER DASHBOARD + REPORTES (FILTRO DE FECHA, HORAS PICO, DÍAS, TOP) --- */
+  let dashRange = "today"; // "today" | "week" | "month" | "all"
+
+  document.querySelectorAll("#dash-range-pills [data-dash-range]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      dashRange = btn.dataset.dashRange;
+      document.querySelectorAll("#dash-range-pills [data-dash-range]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      renderDashboard();
+    });
+  });
+
+  function filterOrdersByRange(orders, range) {
+    if (range === "all") return orders;
+    const now = new Date();
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    if (range === "week") {
+      const day = (now.getDay() + 6) % 7; // Lunes = 0
+      start.setDate(start.getDate() - day);
+    } else if (range === "month") {
+      start.setDate(1);
+    }
+    const minTs = start.getTime();
+    return orders.filter((o) => new Date(o.createdAt || 0).getTime() >= minTs);
+  }
+
   function renderDashboard() {
-    const orders = store.getOrders();
+    const allOrders = store.getOrders();
+    const orders = filterOrdersByRange(allOrders, dashRange);
+    const rangeLabels = {
+      today: "Mostrando: Hoy",
+      week: "Mostrando: Esta semana (Lun–Dom)",
+      month: "Mostrando: Este mes",
+      all: "Mostrando: Acumulado histórico",
+    };
+    const rangeLabelEl = document.getElementById("dash-range-label");
+    if (rangeLabelEl) rangeLabelEl.textContent = rangeLabels[dashRange] || "";
+
     const validOrders = orders.filter((o) => o.status !== "cancelado");
-    const totalSales = validOrders.reduce((acc, o) => acc + o.total, 0);
-    const activeOrders = orders.filter((o) => ["nuevo", "preparando", "listo"].includes(o.status));
+    const totalSales = validOrders.reduce((acc, o) => acc + Number(o.total || 0), 0);
+    const activeOrders = allOrders.filter((o) => ["nuevo", "preparando", "listo"].includes(o.status));
     const deliveredOrders = orders.filter((o) => o.status === "entregado");
     const avgTicket = validOrders.length ? totalSales / validOrders.length : 0;
 
     document.getElementById("dashboard-kpis").innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-label">Ventas de Hoy</div>
+        <div class="kpi-label">${dashRange === "today" ? "Ventas de Hoy" : "Ventas del Período"}</div>
         <div class="kpi-value">${formatMoney(totalSales)}</div>
         <div class="kpi-sub">${validOrders.length} pedidos válidos</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Pedidos en Curso</div>
         <div class="kpi-value">${activeOrders.length}</div>
-        <div class="kpi-sub">${orders.filter((o) => o.status === "nuevo").length} por aceptar</div>
+        <div class="kpi-sub">${allOrders.filter((o) => o.status === "nuevo").length} por aceptar</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Ticket Promedio</div>
         <div class="kpi-value">${formatMoney(avgTicket)}</div>
-        <div class="kpi-sub">POS + Carta Digital</div>
+        <div class="kpi-sub">POS + Delivery + Mesas QR</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Entregados</div>
@@ -119,7 +158,7 @@
 
     // Últimos pedidos
     document.getElementById("dash-recent-tbody").innerHTML = orders
-      .slice(0, 6)
+      .slice(0, 8)
       .map(
         (o) => `
         <tr>
@@ -130,12 +169,47 @@
         </tr>
       `
       )
-      .join("");
+      .join("") || `<tr><td colspan="4" style="text-align:center;color:#78716c;padding:1.25rem">Sin pedidos en este rango.</td></tr>`;
+
+    // Métodos de pago (Efectivo vs Nequi/Transferencia/Llave vs Cuenta Abierta)
+    const payEl = document.getElementById("dash-payment-methods");
+    if (payEl) {
+      let cashSum = 0;
+      let transferSum = 0;
+      let openSum = 0;
+      validOrders.forEach((o) => {
+        const pm = String(o.paymentMethod || "").toLowerCase();
+        if (o.paymentStatus === "abierta" || pm.includes("abierta")) openSum += Number(o.total || 0);
+        else if (pm.includes("efectivo")) cashSum += Number(o.total || 0);
+        else transferSum += Number(o.total || 0);
+      });
+      const payRows = [
+        { label: "💵 Efectivo", val: cashSum, color: "#059669" },
+        { label: "💜 Nequi / Transferencia / Llave", val: transferSum, color: "#3b00ff" },
+      ];
+      if (openSum > 0) payRows.push({ label: "🍽️ Cuentas Abiertas (Mesas)", val: openSum, color: "#d97706" });
+      payEl.innerHTML = payRows
+        .map((r) => {
+          const pct = totalSales ? Math.round((r.val / totalSales) * 100) : 0;
+          return `
+            <div class="channel-bar-row">
+              <div class="channel-bar-meta">
+                <span>${r.label}</span>
+                <span>${formatMoney(r.val)} (${pct}%)</span>
+              </div>
+              <div class="channel-bar-track">
+                <div class="channel-bar-fill" style="width:${pct}%;background:${r.color}"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
 
     // Ventas por canal
-    const bySource = { "POS Caja": 0, "Carta Digital": 0 };
+    const bySource = { "POS Caja": 0, "Carta Digital": 0, "QR Mesa": 0 };
     validOrders.forEach((o) => {
-      bySource[o.source] = (bySource[o.source] || 0) + o.total;
+      bySource[o.source] = (bySource[o.source] || 0) + Number(o.total || 0);
     });
     document.getElementById("dash-channels").innerHTML = Object.entries(bySource)
       .map(([name, val]) => {
@@ -154,28 +228,98 @@
       })
       .join("");
 
-    // Top Platos
-    const counts = {};
+    // Top Productos (unidades + ingresos)
+    const prodStats = {};
     validOrders.forEach((o) => {
-      o.items.forEach((it) => {
-        counts[it.name] = (counts[it.name] || 0) + it.qty;
+      (o.items || []).forEach((it) => {
+        if (!prodStats[it.name]) prodStats[it.name] = { qty: 0, rev: 0 };
+        prodStats[it.name].qty += Number(it.qty || 1);
+        prodStats[it.name].rev += Number(it.unitPrice || 0) * Number(it.qty || 1);
       });
     });
-    const top = Object.entries(counts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4);
+    const top = Object.entries(prodStats)
+      .sort((a, b) => b[1].qty - a[1].qty)
+      .slice(0, 8);
     document.getElementById("dash-top-dishes").innerHTML = top.length
       ? top
           .map(
-            ([name, qty]) => `
-            <div style="display:flex;justify-content:space-between;padding:0.45rem 0;border-bottom:1px solid #f5f5f4;font-size:0.82rem">
-              <span>${name}</span>
-              <strong>${qty} und.</strong>
+            ([name, st], idx) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:0.42rem 0;border-bottom:1px solid #f5f5f4;font-size:0.8rem;gap:0.5rem">
+              <span><strong>#${idx + 1}</strong> ${esc(name)}</span>
+              <span style="white-space:nowrap"><strong>${st.qty} und.</strong> · <span style="color:#059669;font-weight:700">${formatMoney(st.rev)}</span></span>
             </div>
           `
           )
           .join("")
-      : `<div style="font-size:0.8rem;color:#78716c">Sin ventas registradas aún.</div>`;
+      : `<div style="font-size:0.8rem;color:#78716c">Sin ventas registradas en este rango.</div>`;
+
+    // Horas Pico (franjas horarias con pedidos)
+    const peakEl = document.getElementById("dash-peak-hours");
+    if (peakEl) {
+      const hourCounts = new Map();
+      validOrders.forEach((o) => {
+        const h = new Date(o.createdAt || Date.now()).getHours();
+        const prev = hourCounts.get(h) || { count: 0, rev: 0 };
+        prev.count += 1;
+        prev.rev += Number(o.total || 0);
+        hourCounts.set(h, prev);
+      });
+      const sortedHours = Array.from(hourCounts.entries()).sort((a, b) => b[1].count - a[1].count).slice(0, 8);
+      const maxH = sortedHours.length ? sortedHours[0][1].count : 1;
+      const fmtHour = (h) => {
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        const ampm = h < 12 ? "AM" : "PM";
+        return `${h12}:00 ${ampm}`;
+      };
+      peakEl.innerHTML = sortedHours.length
+        ? sortedHours
+            .map(([h, st]) => {
+              const pct = Math.round((st.count / maxH) * 100);
+              return `
+                <div class="channel-bar-row">
+                  <div class="channel-bar-meta">
+                    <span>🕒 ${fmtHour(h)} – ${fmtHour((h + 1) % 24)}</span>
+                    <span><strong>${st.count} ped.</strong> · ${formatMoney(st.rev)}</span>
+                  </div>
+                  <div class="channel-bar-track">
+                    <div class="channel-bar-fill" style="width:${pct}%;background:#3b00ff"></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div style="font-size:0.8rem;color:#78716c;padding:0.75rem 0">Sin datos de horas pico en este rango.</div>`;
+    }
+
+    // Días más fuertes (Lunes a Domingo)
+    const weekEl = document.getElementById("dash-weekdays");
+    if (weekEl) {
+      const dayNames = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+      const dayStats = dayNames.map((name) => ({ name, count: 0, rev: 0 }));
+      validOrders.forEach((o) => {
+        const d = new Date(o.createdAt || Date.now());
+        const idx = (d.getDay() + 6) % 7; // Lunes = 0 ... Domingo = 6
+        dayStats[idx].count += 1;
+        dayStats[idx].rev += Number(o.total || 0);
+      });
+      const maxRev = Math.max(1, ...dayStats.map((d) => d.rev));
+      weekEl.innerHTML = dayStats
+        .map((d) => {
+          const pct = d.rev > 0 ? Math.max(6, Math.round((d.rev / maxRev) * 100)) : 0;
+          return `
+            <div class="channel-bar-row">
+              <div class="channel-bar-meta">
+                <span>${d.name}</span>
+                <span>${d.count} ped. · <strong>${formatMoney(d.rev)}</strong></span>
+              </div>
+              <div class="channel-bar-track">
+                <div class="channel-bar-fill" style="width:${pct}%;background:#111111"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
   }
 
   /* --- 2. RENDER POS --- */
@@ -1037,12 +1181,305 @@
     renderOms();
   });
 
-  /* --- 4. CATÁLOGO MANAGER --- */
+  /* --- 3C. CAJA / TURNOS, EGRESOS, ARQUEO Y TICKET DE CIERRE (58mm) --- */
+  let cachedCurrentShift = null;
+  let cachedCashHistory = [];
+
+  function printCashCloseTicket(shift) {
+    if (!shift) return;
+    const brand = store.getBrand();
+    const diff = Number(shift.difference || 0);
+    const diffLabel =
+      Math.abs(diff) < 1
+        ? "CUADRADA ($ 0)"
+        : diff > 0
+          ? `SOBRANTE (+${formatMoney(diff)})`
+          : `FALTANTE (-${formatMoney(Math.abs(diff))})`;
+
+    const win = window.open("", "_blank", "width=340,height=640");
+    if (!win) {
+      showToast("⚠️ Permite ventanas emergentes para imprimir el ticket de cierre.");
+      return;
+    }
+    win.document.write(`
+      <!doctype html>
+      <html lang="es"><head><meta charset="utf-8"><title>Cierre ${esc(shift.id)}</title>
+      <style>
+        @page { size: 58mm auto; margin: 0; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; width: 58mm; background: #fff; color: #000; font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.35; }
+        .wrap { width: 54mm; margin: 0 auto; padding: 3mm 1.5mm 6mm; }
+        .tc { text-align: center; }
+        .div { border-top: 1px dashed #000; margin: 5px 0; }
+        .row { display: flex; justify-content: space-between; gap: 6px; margin: 2px 0; }
+        .b { font-weight: bold; }
+      </style></head><body>
+      <div class="wrap">
+        <div class="tc">
+          <div class="b" style="font-size:13px">${esc(brand.name || "Mi Pueblo")}</div>
+          <div class="b">CIERRE / ARQUEO DE CAJA</div>
+          <div>Turno: ${esc(shift.id)}</div>
+        </div>
+        <div class="div"></div>
+        <div>Apertura: ${new Date(shift.openedAt).toLocaleString("es-CO")}</div>
+        <div>Cierre: ${shift.closedAt ? new Date(shift.closedAt).toLocaleString("es-CO") : "-"}</div>
+        <div>Resp: ${esc(shift.closedBy || shift.openedBy || "Admin")}</div>
+        <div class="div"></div>
+        <div class="row"><span>Base Inicial</span><span>${formatMoney(shift.openingCash)}</span></div>
+        <div class="row"><span>Ventas Efectivo</span><span>${formatMoney(shift.cashSales)}</span></div>
+        <div class="row"><span>Nequi / Transf.</span><span>${formatMoney(shift.transferSales)}</span></div>
+        <div class="row"><span>Total Domicilios</span><span>${formatMoney(shift.deliverySales)}</span></div>
+        <div class="row"><span>Egresos (${(shift.expenses || []).length})</span><span>-${formatMoney(shift.totalExpenses)}</span></div>
+        ${
+          (shift.expenses || []).length
+            ? `<div class="div"></div><div class="b">Detalle Egresos:</div>` +
+              shift.expenses
+                .map((e) => `<div class="row"><span>• ${esc(e.concept)}</span><span>${formatMoney(e.amount)}</span></div>`)
+                .join("")
+            : ""
+        }
+        <div class="div"></div>
+        <div class="row b"><span>Efectivo Esperado</span><span>${formatMoney(shift.expectedCash)}</span></div>
+        <div class="row b"><span>Efectivo Contado</span><span>${formatMoney(shift.countedCash)}</span></div>
+        <div class="row b" style="font-size:12px;margin-top:4px"><span>RESULTADO</span><span>${diffLabel}</span></div>
+        ${shift.notes ? `<div class="div"></div><div>Obs: ${esc(shift.notes)}</div>` : ""}
+        <div class="div"></div>
+        <div class="tc" style="font-size:10px">Generado por ${esc(brand.name || "Mi Pueblo")} POS</div>
+      </div>
+      <script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);};window.onafterprint=function(){window.close();};<\/script>
+      </body></html>
+    `);
+    win.document.close();
+  }
+
+  function updateCashDiffPreview() {
+    const preview = document.getElementById("cash-diff-preview");
+    const input = document.getElementById("cash-counted-input");
+    if (!preview || !cachedCurrentShift) return;
+    const raw = input?.value.trim() || "";
+    if (raw === "") {
+      preview.style.background = "#f5f5f4";
+      preview.style.color = "#44403c";
+      preview.textContent = "Ingresa el efectivo físico contado para ver el cuadre.";
+      return;
+    }
+    const counted = Number(raw);
+    const diff = counted - Number(cachedCurrentShift.expectedCash || 0);
+    if (Math.abs(diff) < 1) {
+      preview.style.background = "#ecfdf5";
+      preview.style.color = "#065f46";
+      preview.textContent = "✅ Caja CUADRADA exacta ($ 0 de diferencia)";
+    } else if (diff > 0) {
+      preview.style.background = "#eff6ff";
+      preview.style.color = "#1d4ed8";
+      preview.textContent = `📈 SOBRANTE de +${formatMoney(diff)}`;
+    } else {
+      preview.style.background = "#fef2f2";
+      preview.style.color = "#b91c1c";
+      preview.textContent = `⚠️ FALTANTE de -${formatMoney(Math.abs(diff))}`;
+    }
+  }
+
+  async function renderCashView() {
+    if (!store.getCurrentCashShift) return;
+    const [current, history] = await Promise.all([
+      store.getCurrentCashShift(),
+      store.getCashHistory(),
+    ]);
+    cachedCurrentShift = current;
+    cachedCashHistory = Array.isArray(history) ? history : [];
+
+    const badge = document.getElementById("cash-open-badge");
+    if (badge) badge.style.display = current ? "grid" : "none";
+
+    const closedPanel = document.getElementById("cash-closed-panel");
+    const openPanel = document.getElementById("cash-open-panel");
+    if (closedPanel) closedPanel.style.display = current ? "none" : "block";
+    if (openPanel) openPanel.style.display = current ? "block" : "none";
+
+    if (current) {
+      const kpisEl = document.getElementById("cash-live-kpis");
+      if (kpisEl) {
+        kpisEl.innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Base Inicial (${esc(current.id)})</div>
+            <div class="kpi-value">${formatMoney(current.openingCash)}</div>
+            <div class="kpi-sub">Abierta ${timeAgo(current.openedAt)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">💵 Ventas Efectivo</div>
+            <div class="kpi-value" style="color:#059669">${formatMoney(current.cashSales)}</div>
+            <div class="kpi-sub">${current.ordersCount || 0} pedidos cobrados</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">💜 Nequi / Transf. / Llave</div>
+            <div class="kpi-value" style="color:#3b00ff">${formatMoney(current.transferSales)}</div>
+            <div class="kpi-sub">Domicilios: ${formatMoney(current.deliverySales)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">💸 Efectivo Esperado</div>
+            <div class="kpi-value">${formatMoney(current.expectedCash)}</div>
+            <div class="kpi-sub">Egresos: -${formatMoney(current.totalExpenses)}</div>
+          </div>
+        `;
+      }
+
+      const formulaEl = document.getElementById("cash-expected-formula");
+      if (formulaEl) {
+        formulaEl.innerHTML = `
+          <strong>Efectivo esperado:</strong> Base (${formatMoney(current.openingCash)}) + Efectivo (${formatMoney(current.cashSales)}) − Egresos (${formatMoney(current.totalExpenses)}) = <strong style="color:#065f46">${formatMoney(current.expectedCash)}</strong>
+        `;
+      }
+
+      const expListEl = document.getElementById("cash-expenses-list");
+      if (expListEl) {
+        const exps = current.expenses || [];
+        expListEl.innerHTML = exps.length
+          ? exps
+              .map(
+                (e) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0.65rem;border:1px solid #e7e5e4;border-radius:10px;background:#fafaf9;font-size:0.8rem">
+                  <div>
+                    <strong>${esc(e.concept)}</strong>
+                    <div style="font-size:0.7rem;color:#78716c">${esc(e.recordedBy || "Admin")} · ${new Date(e.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+                  </div>
+                  <strong style="color:#b91c1c">-${formatMoney(e.amount)}</strong>
+                </div>
+              `
+              )
+              .join("")
+          : `<div style="font-size:0.78rem;color:#78716c;text-align:center;padding:1rem 0">Sin egresos registrados en este turno.</div>`;
+      }
+      updateCashDiffPreview();
+    }
+
+    const histCount = document.getElementById("cash-history-count");
+    if (histCount) histCount.textContent = String(cachedCashHistory.length);
+    const histBody = document.getElementById("cash-history-tbody");
+    if (histBody) {
+      histBody.innerHTML = cachedCashHistory.length
+        ? cachedCashHistory
+            .map((s) => {
+              const d = Number(s.difference || 0);
+              const badgeHtml =
+                Math.abs(d) < 1
+                  ? `<span class="status-pill status-entregado">Cuadrada</span>`
+                  : d > 0
+                    ? `<span class="status-pill status-listo">+${formatMoney(d)}</span>`
+                    : `<span class="status-pill status-cancelado">-${formatMoney(Math.abs(d))}</span>`;
+              return `
+                <tr>
+                  <td>
+                    <strong>${esc(s.id)}</strong>
+                    <div style="font-size:0.72rem;color:#78716c">${s.closedAt ? new Date(s.closedAt).toLocaleString("es-CO") : "-"}</div>
+                  </td>
+                  <td>${formatMoney(s.openingCash)} + <strong>${formatMoney(s.cashSales)}</strong></td>
+                  <td>${formatMoney(s.transferSales)}</td>
+                  <td style="color:#b91c1c">-${formatMoney(s.totalExpenses)}</td>
+                  <td>${formatMoney(s.expectedCash)} / <strong>${formatMoney(s.countedCash)}</strong></td>
+                  <td>${badgeHtml}</td>
+                  <td><button type="button" class="btn-secondary" data-print-cash="${esc(s.id)}" style="height:28px;padding:0 0.6rem;font-size:0.72rem">🖨️ Ticket</button></td>
+                </tr>
+              `;
+            })
+            .join("")
+        : `<tr><td colspan="7" style="text-align:center;color:#a8a29e;padding:1.5rem">Aún no hay cierres de caja registrados.</td></tr>`;
+
+      histBody.querySelectorAll("[data-print-cash]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = cachedCashHistory.find((x) => x.id === btn.dataset.printCash);
+          if (found) printCashCloseTicket(found);
+        });
+      });
+    }
+  }
+
+  document.getElementById("btn-open-cash-shift")?.addEventListener("click", async () => {
+    const val = Number(document.getElementById("cash-opening-input")?.value || 0);
+    if (val < 0) return;
+    await store.openCashShift(val);
+    await renderCashView();
+    showToast(`🔓 Turno de caja abierto con base ${formatMoney(val)}`);
+  });
+
+  document.getElementById("btn-add-cash-expense")?.addEventListener("click", async () => {
+    const conceptEl = document.getElementById("cash-expense-concept");
+    const amountEl = document.getElementById("cash-expense-amount");
+    const concept = conceptEl?.value.trim() || "";
+    const amount = Number(amountEl?.value || 0);
+    if (!concept || amount <= 0) {
+      showToast("⚠️ Ingresa concepto y monto del egreso");
+      return;
+    }
+    await store.addCashExpense(concept, amount);
+    if (conceptEl) conceptEl.value = "";
+    if (amountEl) amountEl.value = "";
+    await renderCashView();
+    showToast(`💸 Egreso registrado: ${concept} (${formatMoney(amount)})`);
+  });
+
+  document.getElementById("cash-counted-input")?.addEventListener("input", updateCashDiffPreview);
+
+  document.getElementById("btn-close-cash-shift")?.addEventListener("click", async () => {
+    if (!cachedCurrentShift) return;
+    const raw = document.getElementById("cash-counted-input")?.value.trim() || "";
+    if (raw === "") {
+      showToast("⚠️ Ingresa el efectivo físico contado antes de cerrar.");
+      return;
+    }
+    const counted = Number(raw);
+    const notes = document.getElementById("cash-close-notes")?.value.trim() || "";
+    if (!window.confirm(`¿Cerrar turno ${cachedCurrentShift.id} con efectivo contado ${formatMoney(counted)}?`)) return;
+    const closed = await store.closeCashShift(counted, notes);
+    document.getElementById("cash-counted-input").value = "";
+    document.getElementById("cash-close-notes").value = "";
+    await renderCashView();
+    showToast(`🔒 Turno ${closed?.id || ""} cerrado y guardado en historial`);
+    if (closed) printCashCloseTicket(closed);
+  });
+
+  /* --- 4. CATÁLOGO MANAGER (+ 86 RÁPIDO POR CATEGORÍA) --- */
   function renderCatalogManager() {
+    const products = store.getProducts();
+    const cat86Wrap = document.getElementById("catalog-86-cats");
+    if (cat86Wrap) {
+      cat86Wrap.innerHTML = cfg.categories
+        .map((c) => {
+          const items = products.filter((p) => p.category === c.id);
+          const activeCount = items.filter((p) => p.available !== false).length;
+          const allPaused = items.length > 0 && activeCount === 0;
+          return `
+            <button
+              type="button"
+              class="toggle-avail-btn ${allPaused ? "off" : "on"}"
+              data-toggle-cat86="${c.id}"
+              data-next-avail="${allPaused ? "true" : "false"}"
+              style="padding:0.4rem 0.85rem;font-size:0.76rem"
+            >
+              ${allPaused ? "🚫" : "✅"} ${esc(c.label)} (${activeCount}/${items.length})
+            </button>
+          `;
+        })
+        .join("");
+
+      cat86Wrap.querySelectorAll("[data-toggle-cat86]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const catId = btn.dataset.toggleCat86;
+          const nextAvail = btn.dataset.nextAvail === "true";
+          store.setCategoryAvailability(catId, nextAvail);
+          renderAll();
+          showToast(
+            nextAvail
+              ? `✅ Categoría "${catId}" reactivada en POS y Carta Digital`
+              : `🚫 Categoría "${catId}" marcada como AGOTADA (86)`
+          );
+        });
+      });
+    }
+
     const tbody = document.getElementById("catalog-tbody");
     const catMap = Object.fromEntries(cfg.categories.map((c) => [c.id, c.label]));
-    tbody.innerHTML = store
-      .getProducts()
+    tbody.innerHTML = products
       .map(
         (p) => `
         <tr>
@@ -1548,6 +1985,7 @@
     renderPosTicket();
     renderOms();
     renderMesasQrView();
+    renderCashView();
     renderCatalogManager();
     renderSettings();
   }

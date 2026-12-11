@@ -105,6 +105,9 @@
   const modalTitle = document.getElementById("modal-product-title");
   const modalBasePrice = document.getElementById("modal-product-base-price");
   const modalDesc = document.getElementById("modal-product-desc");
+  const variantsSection = document.getElementById("modal-variants-section");
+  const variantsTitle = document.getElementById("modal-variants-title");
+  const variantsGrid = document.getElementById("modal-variants-grid");
   const extrasSection = document.getElementById("modal-extras-section");
   const extrasGrid = document.getElementById("modal-extras-grid");
   const notesInput = document.getElementById("modal-notes-input");
@@ -274,9 +277,58 @@
     });
   }
 
-  /* --- Catálogo --- */
-  function getProductQtyInCart(productId) {
-    return cart.filter((i) => i.productId === productId).reduce((acc, i) => acc + i.qty, 0);
+  /* --- Catálogo (agrupando variantes Individual / Para 2 / Combo) --- */
+  const variantGroups = Array.isArray(cfg.variantGroups) ? cfg.variantGroups : [];
+  function getVariantGroupForProduct(productId) {
+    return variantGroups.find((g) => g.options.some((opt) => opt.productId === productId)) || null;
+  }
+
+  function getGroupQtyInCart(productIds) {
+    return cart.filter((i) => productIds.includes(i.productId)).reduce((acc, i) => acc + i.qty, 0);
+  }
+
+  function buildCatalogEntries(productsList) {
+    const byId = new Map(productsList.map((p) => [p.id, p]));
+    const consumed = new Set();
+    const entries = [];
+
+    for (const p of productsList) {
+      if (consumed.has(p.id)) continue;
+      const group = getVariantGroupForProduct(p.id);
+      if (group) {
+        const availableOpts = group.options
+          .map((opt) => ({ ...opt, product: byId.get(opt.productId) }))
+          .filter((opt) => opt.product);
+        if (availableOpts.length > 1) {
+          availableOpts.forEach((opt) => consumed.add(opt.product.id));
+          const primary = availableOpts[0].product;
+          const minPrice = Math.min(...availableOpts.map((opt) => Number(opt.product.price || 0)));
+          entries.push({
+            id: primary.id,
+            category: primary.category,
+            name: group.displayName,
+            description: primary.description,
+            image: primary.image,
+            price: minPrice,
+            priceFrom: true,
+            variantIds: availableOpts.map((opt) => opt.product.id),
+          });
+          continue;
+        }
+      }
+      consumed.add(p.id);
+      entries.push({
+        id: p.id,
+        category: p.category,
+        name: p.name,
+        description: p.description,
+        image: p.image,
+        price: p.price,
+        priceFrom: Boolean(p.priceFrom),
+        variantIds: [p.id],
+      });
+    }
+    return entries;
   }
 
   function renderCatalog() {
@@ -284,12 +336,12 @@
     const catObj = allCategories.find((c) => c.id === activeCategory);
     headingTitle.textContent = q ? `Resultados para "${searchQuery}"` : catObj?.label || "Toda la Carta";
 
-    const filtered = getLiveProducts().filter((p) => {
-      if (p.available === false) return false;
+    const availableProducts = getLiveProducts().filter((p) => p.available !== false);
+    const filtered = buildCatalogEntries(availableProducts).filter((p) => {
       const matchesCat = activeCategory === "all" || p.category === activeCategory;
       const matchesQuery =
         !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
-      return matchesCat && matchesQuery;
+      return q ? matchesQuery : matchesCat && matchesQuery;
     });
 
     catalogCount.textContent = `${filtered.length} ${filtered.length === 1 ? "opción" : "opciones"}`;
@@ -307,22 +359,23 @@
 
     productsGrid.innerHTML = filtered
       .map((p) => {
-        const qtyInCart = getProductQtyInCart(p.id);
+        const qtyInCart = getGroupQtyInCart(p.variantIds);
         return `
           <article class="product-card" data-product-id="${p.id}">
-            <div class="product-thumb-wrap">
-              ${qtyInCart > 0 ? `<span class="product-qty-badge">${qtyInCart}</span>` : ""}
-              <img src="${p.image}" alt="${escHtml(p.name)}" loading="lazy" />
+            <div>
+              <div class="product-thumb-wrap">
+                <img src="${p.image}" alt="${escHtml(p.name)}" loading="lazy" />
+                ${qtyInCart > 0 ? `<span class="in-cart-pill">${qtyInCart} en pedido</span>` : ""}
+              </div>
+              <h3 class="product-title">${escHtml(p.name)}</h3>
+              <p class="product-desc">${escHtml(p.description)}</p>
             </div>
-            <div class="product-info">
-              <div>
-                <h3 class="product-name">${escHtml(p.name)}</h3>
-                <p class="product-desc">${escHtml(p.description)}</p>
-              </div>
-              <div class="product-bottom">
+            <div class="product-footer">
+              <div class="product-price-wrap">
+                ${p.priceFrom ? `<span class="price-from-label">Desde</span>` : ""}
                 <span class="product-price">${formatMoney(p.price)}</span>
-                <button type="button" class="product-add-btn" data-add-id="${p.id}">+ Agregar</button>
               </div>
+              <button type="button" class="add-btn" data-add-id="${p.id}">AGREGAR</button>
             </div>
           </article>
         `;
@@ -389,6 +442,65 @@
     });
   }
 
+  function syncModalProductHeader() {
+    if (!modalState.product) return;
+    modalImg.src = modalState.product.image;
+    modalImg.alt = modalState.product.name;
+    modalTitle.textContent = modalState.product.name;
+    modalBasePrice.textContent = formatMoney(modalState.product.price);
+    modalDesc.textContent = modalState.product.description;
+    const showExtras =
+      modalState.product.hasExtras !== false && modalState.product.category !== "bebidas";
+    extrasSection.style.display = showExtras ? "block" : "none";
+    if (showExtras) renderExtrasGrid();
+  }
+
+  function renderModalVariants() {
+    if (!variantsSection || !variantsGrid || !modalState.product) return;
+    const group = getVariantGroupForProduct(modalState.product.id);
+    if (!group) {
+      variantsSection.style.display = "none";
+      return;
+    }
+    const live = getLiveProducts().filter((p) => p.available !== false);
+    const opts = group.options
+      .map((o) => ({ ...o, product: live.find((p) => p.id === o.productId) }))
+      .filter((o) => o.product);
+
+    if (opts.length <= 1) {
+      variantsSection.style.display = "none";
+      return;
+    }
+
+    if (variantsTitle) variantsTitle.textContent = group.prompt || "Elige tu presentación";
+    variantsSection.style.display = "block";
+    variantsGrid.innerHTML = opts
+      .map((o) => {
+        const isSel = modalState.product.id === o.product.id;
+        return `
+          <button type="button" class="option-chip ${isSel ? "selected" : ""}" data-variant-id="${o.product.id}">
+            <div>
+              <span class="option-chip-name">${escHtml(o.label)}</span>
+              <span class="option-chip-price">${formatMoney(o.product.price)}</span>
+            </div>
+            <span class="option-check">${isSel ? "✓" : ""}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    variantsGrid.querySelectorAll("[data-variant-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextProd = getLiveProducts().find((p) => p.id === btn.dataset.variantId);
+        if (!nextProd) return;
+        modalState.product = nextProd;
+        syncModalProductHeader();
+        renderModalVariants();
+        updateModalPrice();
+      });
+    });
+  }
+
   function openProductModal(product, editingIndex = null) {
     modalState.product = product;
     modalState.editingIndex = editingIndex;
@@ -404,15 +516,9 @@
       modalState.notes = "";
     }
 
-    modalImg.src = product.image;
-    modalImg.alt = product.name;
-    modalTitle.textContent = product.name;
-    modalBasePrice.textContent = formatMoney(product.price);
-    modalDesc.textContent = product.description;
     notesInput.value = modalState.notes;
-
-    extrasSection.style.display = product.hasExtras ? "block" : "none";
-    if (product.hasExtras) renderExtrasGrid();
+    syncModalProductHeader();
+    renderModalVariants();
     updateModalPrice();
     productModal.classList.add("open");
   }

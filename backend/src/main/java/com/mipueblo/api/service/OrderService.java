@@ -25,10 +25,12 @@ public class OrderService {
 
   private static final Map<String, Double> EXTRAS_CATALOG = Map.of(
       "alita_und", 2500.0,
-      "queso_cheddar", 2000.0,
-      "queso_americano", 2000.0,
+      "queso_americano", 2500.0,
       "tocineta", 2000.0,
-      "jalapeno", 2000.0);
+      "chorizo", 5000.0,
+      "butifarra", 5000.0,
+      "pechuga", 5000.0,
+      "papitas", 5000.0);
 
   private final OrderRepository orderRepo;
   private final ProductRepository productRepo;
