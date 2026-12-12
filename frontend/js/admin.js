@@ -1206,13 +1206,13 @@
       <html lang="es"><head><meta charset="utf-8"><title>Cierre ${esc(shift.id)}</title>
       <style>
         @page { size: 58mm auto; margin: 0; }
-        * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; width: 58mm; background: #fff; color: #000; font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.35; }
+        * { box-sizing: border-box; font-weight: 700; }
+        html, body { margin: 0; padding: 0; width: 58mm; background: #fff; color: #000; font-family: "Courier New", Courier, monospace; font-size: 11.5px; font-weight: 700; line-height: 1.35; -webkit-print-color-adjust: exact; }
         .wrap { width: 54mm; margin: 0 auto; padding: 3mm 1.5mm 6mm; }
         .tc { text-align: center; }
-        .div { border-top: 1px dashed #000; margin: 5px 0; }
+        .div { border-top: 1.5px dashed #000; margin: 5px 0; }
         .row { display: flex; justify-content: space-between; gap: 6px; margin: 2px 0; }
-        .b { font-weight: bold; }
+        .b { font-weight: 900; }
       </style></head><body>
       <div class="wrap">
         <div class="tc">
@@ -1887,7 +1887,7 @@
             size: 58mm auto;
             margin: 0;
           }
-          * { box-sizing: border-box; }
+          * { box-sizing: border-box; font-weight: 700; }
           html, body {
             margin: 0;
             padding: 0;
@@ -1895,8 +1895,10 @@
             background: #fff;
             color: #000;
             font-family: "Courier New", Courier, monospace;
-            font-size: 11px;
-            line-height: 1.32;
+            font-size: 11.5px;
+            font-weight: 700;
+            line-height: 1.34;
+            -webkit-print-color-adjust: exact;
           }
           .ticket-wrap {
             width: 54mm;
@@ -1904,9 +1906,9 @@
             padding: 3mm 1.5mm 6mm;
           }
           .t-center { text-align: center; }
-          .t-brand { font-size: 14px; letter-spacing: 0.02em; }
+          .t-brand { font-size: 14px; font-weight: 900; letter-spacing: 0.02em; }
           .thermal-divider {
-            border-top: 1px dashed #000;
+            border-top: 1.5px dashed #000;
             margin: 5px 0;
           }
           .t-row {
@@ -1916,20 +1918,22 @@
             gap: 6px;
             margin: 2px 0;
           }
-          .t-item-name { flex: 1; word-break: break-word; }
-          .t-item-price { white-space: nowrap; font-weight: bold; }
+          .t-item-name { flex: 1; word-break: break-word; font-weight: 700; }
+          .t-item-price { white-space: nowrap; font-weight: 900; }
           .t-sub {
-            font-size: 10px;
+            font-size: 10.5px;
             padding-left: 8px;
-            color: #111;
+            color: #000;
+            font-weight: 700;
           }
           .t-total {
-            font-weight: bold;
-            font-size: 13px;
+            font-weight: 900;
+            font-size: 13.5px;
             margin-top: 3px;
           }
           .t-foot {
-            font-size: 10px;
+            font-size: 10.5px;
+            font-weight: 700;
             margin-top: 4px;
           }
         </style>

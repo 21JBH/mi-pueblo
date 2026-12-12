@@ -996,8 +996,14 @@ body.admin-body {
 }
 
 .thermal-divider {
-  border-top: 1px dashed #333;
+  border-top: 1.5px dashed #000;
   margin: 0.65rem 0;
+}
+
+#receipt-printable,
+#receipt-printable * {
+  font-weight: 700;
+  color: #000;
 }
 
 .t-center {
