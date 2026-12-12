@@ -97,6 +97,8 @@
   const variantsSection = document.getElementById("modal-variants-section");
   const variantsTitle = document.getElementById("modal-variants-title");
   const variantsGrid = document.getElementById("modal-variants-grid");
+  const flavorsSection = document.getElementById("modal-flavors-section");
+  const flavorsGrid = document.getElementById("modal-flavors-grid");
   const creamsSection = document.getElementById("modal-creams-section");
   const creamsGrid = document.getElementById("modal-creams-grid");
   const extrasSection = document.getElementById("modal-extras-section");
@@ -361,6 +363,7 @@
     modalBasePrice.textContent = formatMoney(modalProduct.price);
     modalDesc.textContent = modalProduct.description;
     if (creamsSection) creamsSection.style.display = "none";
+    if (flavorsSection) flavorsSection.style.display = modalProduct.category === "alitas" ? "block" : "none";
     extrasSection.style.display = modalProduct.hasExtras !== false && modalProduct.category !== "bebidas" ? "block" : "none";
   }
 
@@ -410,6 +413,8 @@
     });
   }
 
+  let selectedFlavors = new Set();
+
   function openProductModal(product, cartIndex = null) {
     modalProduct = product;
     editingCartIndex = cartIndex;
@@ -419,12 +424,14 @@
       modalQty = existing.qty;
       selectedCreams = new Set(existing.creams);
       selectedExtras = new Set(existing.extras.map((e) => e.id));
-      notesInput.value = existing.notes || "";
+      selectedFlavors = new Set(existing.flavors || []);
+      notesInput.value = existing.rawNotes !== undefined ? existing.rawNotes : existing.notes || "";
       modalSubmitLabel.textContent = "GUARDAR CAMBIOS";
     } else {
       modalQty = 1;
       selectedCreams = new Set();
       selectedExtras = new Set();
+      selectedFlavors = new Set();
       notesInput.value = "";
       modalSubmitLabel.textContent = "AGREGAR";
     }
@@ -443,6 +450,29 @@
   }
 
   function renderModalOptions() {
+    if (modalProduct?.category === "alitas" && flavorsGrid && Array.isArray(cfg.wingFlavors)) {
+      flavorsGrid.innerHTML = cfg.wingFlavors
+        .map((flv) => {
+          const isSel = selectedFlavors.has(flv);
+          return `
+            <button type="button" class="option-chip ${isSel ? "selected" : ""}" data-flavor="${flv}">
+              <span class="option-chip-name">${flv}</span>
+              <span class="option-check">${isSel ? "✓" : ""}</span>
+            </button>
+          `;
+        })
+        .join("");
+
+      flavorsGrid.querySelectorAll("[data-flavor]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const flv = btn.dataset.flavor;
+          if (selectedFlavors.has(flv)) selectedFlavors.delete(flv);
+          else selectedFlavors.add(flv);
+          renderModalOptions();
+        });
+      });
+    }
+
     if (modalProduct?.hasCreams && creamsGrid) {
       creamsGrid.innerHTML = cfg.creams
         .map((cream) => {
@@ -536,6 +566,14 @@
   document.getElementById("modal-submit-btn")?.addEventListener("click", () => {
     if (!modalProduct) return;
     const chosenExtras = cfg.extras.filter((e) => selectedExtras.has(e.id));
+    const chosenFlavors = Array.from(selectedFlavors);
+    const rawNotes = notesInput.value.trim();
+    const combinedNotes = [
+      chosenFlavors.length ? `Sabores: ${chosenFlavors.join(", ")}` : "",
+      rawNotes,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const entry = {
       productId: modalProduct.id,
       name: modalProduct.name,
@@ -544,8 +582,10 @@
       unitPrice: computeModalUnitPrice(),
       qty: modalQty,
       creams: Array.from(selectedCreams),
+      flavors: chosenFlavors,
       extras: chosenExtras,
-      notes: notesInput.value.trim(),
+      rawNotes,
+      notes: combinedNotes,
     };
 
     if (editingCartIndex !== null) {

@@ -786,7 +786,7 @@
     </div>
 
     <!-- MODAL AGREGAR PRODUCTOS A UNA MESA (CUENTA ABIERTA) -->
-    <div class="admin-modal" id="mesa-add-prod-modal">
+    <div class="admin-modal-overlay" id="mesa-add-prod-modal">
       <div class="admin-modal-card" style="max-width: 680px; width: 94vw">
         <div class="admin-modal-head">
           <h3 id="mesa-add-title">➕ Agregar Productos — Mesa 1</h3>
@@ -809,7 +809,7 @@
     </div>
 
     <!-- MODAL COBRAR Y CERRAR CUENTA DE MESA -->
-    <div class="admin-modal" id="mesa-pay-modal">
+    <div class="admin-modal-overlay" id="mesa-pay-modal">
       <div class="admin-modal-card" style="max-width: 480px; width: 94vw">
         <div class="admin-modal-head">
           <h3 id="mesa-pay-title">💰 Cobrar Cuenta — Mesa 1</h3>
@@ -836,8 +836,63 @@
       </div>
     </div>
 
+    <!-- MODAL PERSONALIZACIÓN DE PLATO EN POS (SABORES ALITAS, ADICIONALES Y OBSERVACIONES) -->
+    <div class="admin-modal-overlay" id="pos-product-modal">
+      <div class="pos-custom-card">
+        <div class="pos-custom-hero">
+          <button type="button" class="pos-custom-close" id="pos-custom-close" aria-label="Cerrar">×</button>
+          <img id="pos-custom-img" src="" alt="" />
+        </div>
+        <div class="pos-custom-scroll">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem">
+            <h2 id="pos-custom-title" style="margin:0;font-size:1.25rem;font-weight:800;color:#111">Plato</h2>
+            <strong id="pos-custom-base-price" style="font-size:1.05rem;white-space:nowrap">$ 0</strong>
+          </div>
+          <p id="pos-custom-desc" style="margin:0.35rem 0 0;font-size:0.8rem;color:#57534e;line-height:1.4"></p>
+
+          <!-- Sabores de Alitas -->
+          <div class="pos-custom-sec" id="pos-custom-flavors-sec" style="display:none">
+            <h3>🍗 Sabores de Alitas</h3>
+            <p class="pos-custom-sub">Selecciona uno o varios sabores para cocina</p>
+            <div class="pos-opt-grid" id="pos-custom-flavors-grid"></div>
+          </div>
+
+          <!-- Adicionales / Extras -->
+          <div class="pos-custom-sec" id="pos-custom-extras-sec">
+            <h3>Agrega Adicionales</h3>
+            <p class="pos-custom-sub">Opcional · Suman al valor del plato</p>
+            <div class="pos-opt-grid" id="pos-custom-extras-grid"></div>
+          </div>
+
+          <!-- Observaciones / Notas para cocina -->
+          <div class="pos-custom-sec">
+            <h3>Observaciones / Notas para cocina</h3>
+            <input
+              type="text"
+              id="pos-custom-notes"
+              class="field-input"
+              maxlength="200"
+              placeholder="Ej: Sin cebolla, bien doradas, salsa aparte..."
+            />
+          </div>
+        </div>
+
+        <div class="pos-custom-footer">
+          <div class="pos-custom-qty">
+            <button type="button" id="pos-custom-qty-minus">−</button>
+            <strong id="pos-custom-qty-val">1</strong>
+            <button type="button" id="pos-custom-qty-plus">+</button>
+          </div>
+          <button type="button" class="pos-custom-submit" id="pos-custom-submit">
+            <span id="pos-custom-submit-label">AGREGAR AL PEDIDO</span>
+            <span id="pos-custom-submit-price" style="color:var(--color-gold);font-size:0.82rem">$ 0</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL QR DE MESAS PARA IMPRIMIR / PROBAR -->
-    <div class="admin-modal" id="qr-mesas-modal">
+    <div class="admin-modal-overlay" id="qr-mesas-modal">
       <div class="admin-modal-card" style="max-width: 720px; width: 94vw">
         <div class="admin-modal-head">
           <h3>📱 Códigos QR — Carta en Mesa (Local)</h3>

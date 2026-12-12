@@ -373,23 +373,210 @@
       card.addEventListener("click", () => {
         const prod = store.getProducts().find((p) => p.id === card.dataset.posAdd);
         if (!prod || prod.available === false) return;
-        const existing = posCart.find((i) => i.productId === prod.id);
-        if (existing) existing.qty++;
-        else {
-          posCart.push({
-            productId: prod.id,
-            name: prod.name,
-            unitPrice: prod.price,
-            qty: 1,
-            creams: [],
-            extras: [],
-            notes: "",
-          });
-        }
-        renderPosTicket();
+        openPosProductModal(prod);
       });
     });
   }
+
+  /* --- Modal de Personalización en POS (Sabores Alitas, Adicionales, Observaciones) --- */
+  const posCustomModal = document.getElementById("pos-product-modal");
+  const posCustomImg = document.getElementById("pos-custom-img");
+  const posCustomTitle = document.getElementById("pos-custom-title");
+  const posCustomBasePrice = document.getElementById("pos-custom-base-price");
+  const posCustomDesc = document.getElementById("pos-custom-desc");
+  const posCustomFlavorsSec = document.getElementById("pos-custom-flavors-sec");
+  const posCustomFlavorsGrid = document.getElementById("pos-custom-flavors-grid");
+  const posCustomExtrasSec = document.getElementById("pos-custom-extras-sec");
+  const posCustomExtrasGrid = document.getElementById("pos-custom-extras-grid");
+  const posCustomNotes = document.getElementById("pos-custom-notes");
+  const posCustomQtyVal = document.getElementById("pos-custom-qty-val");
+  const posCustomSubmitLabel = document.getElementById("pos-custom-submit-label");
+  const posCustomSubmitPrice = document.getElementById("pos-custom-submit-price");
+
+  let posModalState = {
+    product: null,
+    editIdx: null,
+    flavors: new Set(),
+    extras: new Set(),
+    qty: 1,
+  };
+
+  function getPosModalUnitPrice() {
+    if (!posModalState.product) return 0;
+    let unit = Number(posModalState.product.price || 0);
+    posModalState.extras.forEach((id) => {
+      const ex = (cfg.extras || []).find((e) => e.id === id);
+      if (ex) unit += Number(ex.price || 0);
+    });
+    return unit;
+  }
+
+  function updatePosModalFooter() {
+    if (posCustomQtyVal) posCustomQtyVal.textContent = String(posModalState.qty);
+    if (posCustomSubmitPrice) {
+      posCustomSubmitPrice.textContent = formatMoney(getPosModalUnitPrice() * posModalState.qty);
+    }
+    if (posCustomSubmitLabel) {
+      posCustomSubmitLabel.textContent =
+        posModalState.editIdx !== null ? "GUARDAR CAMBIOS" : "AGREGAR AL PEDIDO";
+    }
+  }
+
+  function renderPosModalFlavors() {
+    if (!posCustomFlavorsGrid) return;
+    const list = Array.isArray(cfg.wingFlavors)
+      ? cfg.wingFlavors
+      : ["BBQ", "Miel Mostaza", "Picante", "Agridulce", "Agridulce Picante", "Natural"];
+    posCustomFlavorsGrid.innerHTML = list
+      .map((flv) => {
+        const sel = posModalState.flavors.has(flv);
+        return `
+          <button type="button" class="pos-opt-chip ${sel ? "selected" : ""}" data-pos-flv="${esc(flv)}">
+            <span class="pos-opt-name">${esc(flv)}</span>
+            <span class="pos-opt-check">${sel ? "✓" : ""}</span>
+          </button>
+        `;
+      })
+      .join("");
+    posCustomFlavorsGrid.querySelectorAll("[data-pos-flv]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const flv = btn.dataset.posFlv;
+        if (posModalState.flavors.has(flv)) posModalState.flavors.delete(flv);
+        else posModalState.flavors.add(flv);
+        renderPosModalFlavors();
+      });
+    });
+  }
+
+  function renderPosModalExtras() {
+    if (!posCustomExtrasGrid) return;
+    posCustomExtrasGrid.innerHTML = (cfg.extras || [])
+      .map((ex) => {
+        const sel = posModalState.extras.has(ex.id);
+        return `
+          <button type="button" class="pos-opt-chip ${sel ? "selected" : ""}" data-pos-ext="${ex.id}">
+            <div>
+              <span class="pos-opt-name">${esc(ex.name)}</span>
+              <span class="pos-opt-price">+ ${formatMoney(ex.price)}</span>
+            </div>
+            <span class="pos-opt-check">${sel ? "✓" : ""}</span>
+          </button>
+        `;
+      })
+      .join("");
+    posCustomExtrasGrid.querySelectorAll("[data-pos-ext]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.posExt;
+        if (posModalState.extras.has(id)) posModalState.extras.delete(id);
+        else posModalState.extras.add(id);
+        renderPosModalExtras();
+        updatePosModalFooter();
+      });
+    });
+  }
+
+  function openPosProductModal(prod, editIdx = null) {
+    posModalState.product = prod;
+    posModalState.editIdx = editIdx;
+    if (editIdx !== null && posCart[editIdx]) {
+      const it = posCart[editIdx];
+      posModalState.flavors = new Set(it.flavors || []);
+      posModalState.extras = new Set((it.extras || []).map((e) => e.id));
+      posModalState.qty = it.qty || 1;
+      if (posCustomNotes) posCustomNotes.value = it.rawNotes !== undefined ? it.rawNotes : it.notes || "";
+    } else {
+      posModalState.flavors = new Set();
+      posModalState.extras = new Set();
+      posModalState.qty = 1;
+      if (posCustomNotes) posCustomNotes.value = "";
+    }
+
+    if (posCustomImg) {
+      posCustomImg.src = prod.image || "assets/images/dish-classic.jpg";
+      posCustomImg.alt = prod.name;
+    }
+    if (posCustomTitle) posCustomTitle.textContent = prod.name;
+    if (posCustomBasePrice) posCustomBasePrice.textContent = formatMoney(prod.price);
+    if (posCustomDesc) posCustomDesc.textContent = prod.description || "";
+
+    const isAlitas = prod.category === "alitas";
+    if (posCustomFlavorsSec) posCustomFlavorsSec.style.display = isAlitas ? "block" : "none";
+    if (isAlitas) renderPosModalFlavors();
+
+    const showExtras = prod.category !== "bebidas";
+    if (posCustomExtrasSec) posCustomExtrasSec.style.display = showExtras ? "block" : "none";
+    if (showExtras) renderPosModalExtras();
+
+    updatePosModalFooter();
+    posCustomModal?.classList.add("open");
+  }
+
+  document.getElementById("pos-custom-close")?.addEventListener("click", () => {
+    posCustomModal?.classList.remove("open");
+  });
+  posCustomModal?.addEventListener("click", (e) => {
+    if (e.target === posCustomModal) posCustomModal.classList.remove("open");
+  });
+  document.getElementById("pos-custom-qty-minus")?.addEventListener("click", () => {
+    if (posModalState.qty > 1) {
+      posModalState.qty--;
+      updatePosModalFooter();
+    }
+  });
+  document.getElementById("pos-custom-qty-plus")?.addEventListener("click", () => {
+    if (posModalState.qty < 20) {
+      posModalState.qty++;
+      updatePosModalFooter();
+    }
+  });
+  document.getElementById("pos-custom-submit")?.addEventListener("click", () => {
+    if (!posModalState.product) return;
+    const chosenFlavors = Array.from(posModalState.flavors);
+    const chosenExtras = (cfg.extras || []).filter((e) => posModalState.extras.has(e.id));
+    const rawNotes = (posCustomNotes?.value.trim() || "").slice(0, 200);
+    const combinedNotes = [
+      chosenFlavors.length ? `Sabores: ${chosenFlavors.join(", ")}` : "",
+      rawNotes,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    const entry = {
+      productId: posModalState.product.id,
+      name: posModalState.product.name,
+      image: posModalState.product.image,
+      unitPrice: getPosModalUnitPrice(),
+      qty: posModalState.qty,
+      creams: [],
+      flavors: chosenFlavors,
+      extras: chosenExtras,
+      rawNotes,
+      notes: combinedNotes,
+    };
+
+    if (posModalState.editIdx !== null) {
+      posCart[posModalState.editIdx] = entry;
+    } else {
+      const sig = JSON.stringify({
+        id: entry.productId,
+        e: chosenExtras.map((e) => e.id).sort(),
+        n: entry.notes,
+      });
+      const sameIdx = posCart.findIndex(
+        (i) =>
+          JSON.stringify({
+            id: i.productId,
+            e: (i.extras || []).map((e) => e.id).sort(),
+            n: i.notes || "",
+          }) === sig
+      );
+      if (sameIdx >= 0) posCart[sameIdx].qty += entry.qty;
+      else posCart.push(entry);
+    }
+
+    posCustomModal?.classList.remove("open");
+    renderPosTicket();
+  });
 
   function getPosTotal() {
     return posCart.reduce((acc, i) => acc + i.unitPrice * i.qty, 0);
@@ -433,9 +620,22 @@
       .map(
         (item, idx) => `
         <div class="pos-line-item">
-          <div>
-            <div class="pos-line-name">${item.qty}x ${item.name}</div>
+          <div style="flex:1;min-width:0">
+            <div class="pos-line-name">${item.qty}x ${esc(item.name)}</div>
             <div class="pos-line-meta">${formatMoney(item.unitPrice)} c/u</div>
+            ${
+              item.extras?.length
+                ? `<div style="font-size:0.7rem;color:#059669;font-weight:700">+ ${item.extras
+                    .map((e) => esc(e.name))
+                    .join(", ")}</div>`
+                : ""
+            }
+            ${
+              item.notes
+                ? `<div style="font-size:0.7rem;color:#3b00ff;font-weight:700">📝 ${esc(item.notes)}</div>`
+                : ""
+            }
+            <button type="button" data-pos-edit="${idx}" style="border:none;background:none;padding:0;margin-top:2px;font-size:0.68rem;color:#57534e;text-decoration:underline;cursor:pointer">✏️ Editar obs./extras</button>
           </div>
           <div style="display:flex;align-items:center;gap:0.45rem">
             <strong style="font-size:0.82rem">${formatMoney(item.unitPrice * item.qty)}</strong>
@@ -446,6 +646,15 @@
       `
       )
       .join("");
+
+    box.querySelectorAll("[data-pos-edit]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const i = Number(b.dataset.posEdit);
+        const it = posCart[i];
+        const prod = store.getProducts().find((p) => p.id === it?.productId);
+        if (prod) openPosProductModal(prod, i);
+      });
+    });
 
     box.querySelectorAll("[data-pos-dec]").forEach((b) => {
       b.addEventListener("click", () => {

@@ -94,6 +94,15 @@ window.TEMPLATE_CONFIG = {
 
   creams: [],
 
+  wingFlavors: [
+    "BBQ",
+    "Miel Mostaza",
+    "Picante",
+    "Agridulce",
+    "Agridulce Picante",
+    "Natural",
+  ],
+
   extras: [
     { id: "alita_und", name: "Alitas x und.", price: 2500 },
     { id: "queso_americano", name: "Queso americano", price: 2500 },

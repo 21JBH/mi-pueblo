@@ -108,6 +108,8 @@
   const variantsSection = document.getElementById("modal-variants-section");
   const variantsTitle = document.getElementById("modal-variants-title");
   const variantsGrid = document.getElementById("modal-variants-grid");
+  const flavorsSection = document.getElementById("modal-flavors-section");
+  const flavorsGrid = document.getElementById("modal-flavors-grid");
   const extrasSection = document.getElementById("modal-extras-section");
   const extrasGrid = document.getElementById("modal-extras-grid");
   const notesInput = document.getElementById("modal-notes-input");
@@ -394,6 +396,7 @@
   let modalState = {
     product: null,
     editingIndex: null,
+    selectedFlavors: new Set(),
     selectedExtras: new Set(),
     qty: 1,
     notes: "",
@@ -442,6 +445,29 @@
     });
   }
 
+  function renderFlavorsGrid() {
+    if (!flavorsGrid || !Array.isArray(cfg.wingFlavors)) return;
+    flavorsGrid.innerHTML = cfg.wingFlavors
+      .map((flv) => {
+        const sel = modalState.selectedFlavors.has(flv);
+        return `
+          <button type="button" class="option-chip ${sel ? "selected" : ""}" data-flavor="${flv}">
+            <span class="option-chip-name">${flv}</span>
+            <span class="option-check">${sel ? "✓" : ""}</span>
+          </button>
+        `;
+      })
+      .join("");
+    flavorsGrid.querySelectorAll("[data-flavor]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const flv = btn.dataset.flavor;
+        if (modalState.selectedFlavors.has(flv)) modalState.selectedFlavors.delete(flv);
+        else modalState.selectedFlavors.add(flv);
+        renderFlavorsGrid();
+      });
+    });
+  }
+
   function syncModalProductHeader() {
     if (!modalState.product) return;
     modalImg.src = modalState.product.image;
@@ -449,6 +475,9 @@
     modalTitle.textContent = modalState.product.name;
     modalBasePrice.textContent = formatMoney(modalState.product.price);
     modalDesc.textContent = modalState.product.description;
+    const isAlitas = modalState.product.category === "alitas";
+    if (flavorsSection) flavorsSection.style.display = isAlitas ? "block" : "none";
+    if (isAlitas) renderFlavorsGrid();
     const showExtras =
       modalState.product.hasExtras !== false && modalState.product.category !== "bebidas";
     extrasSection.style.display = showExtras ? "block" : "none";
@@ -507,10 +536,12 @@
 
     if (editingIndex !== null && cart[editingIndex]) {
       const existing = cart[editingIndex];
+      modalState.selectedFlavors = new Set(existing.flavors || []);
       modalState.selectedExtras = new Set((existing.extras || []).map((e) => e.id));
       modalState.qty = existing.qty;
-      modalState.notes = existing.notes || "";
+      modalState.notes = existing.rawNotes !== undefined ? existing.rawNotes : existing.notes || "";
     } else {
+      modalState.selectedFlavors = new Set();
       modalState.selectedExtras = new Set();
       modalState.qty = 1;
       modalState.notes = "";
@@ -548,6 +579,15 @@
       .map((id) => cfg.extras.find((e) => e.id === id))
       .filter(Boolean);
 
+    const chosenFlavors = Array.from(modalState.selectedFlavors);
+    const rawNotes = notesInput.value.trim().slice(0, 200);
+    const combinedNotes = [
+      chosenFlavors.length ? `Sabores: ${chosenFlavors.join(", ")}` : "",
+      rawNotes,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
     const cartItem = {
       productId: modalState.product.id,
       name: modalState.product.name,
@@ -556,8 +596,10 @@
       unitPrice: getModalUnitPrice(),
       qty: modalState.qty,
       creams: [],
+      flavors: chosenFlavors,
       extras: extrasObjs,
-      notes: notesInput.value.trim().slice(0, 200),
+      rawNotes,
+      notes: combinedNotes,
     };
 
     if (modalState.editingIndex !== null) {
