@@ -88,6 +88,10 @@ public class OrderService {
    * Recalcula el total real en el servidor usando los precios oficiales de MongoDB y topes de cantidad.
    */
   private double recalculateOrderTotal(Order order) {
+    return recalculateOrderTotal(order, true);
+  }
+
+  private double recalculateOrderTotal(Order order, boolean checkAvailability) {
     if (order.getItems() == null || order.getItems().isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El pedido no tiene platos.");
     }
@@ -105,14 +109,18 @@ public class OrderService {
 
       double basePrice = item.getUnitPrice();
       if (item.getProductId() != null && !item.getProductId().isBlank()) {
-        Product prod = productRepo.findById(item.getProductId())
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Producto no encontrado: " + item.getProductId()));
-        if (!prod.isAvailable()) {
-          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Producto agotado: " + prod.getName());
+        Optional<Product> prodOpt = productRepo.findById(item.getProductId());
+        if (prodOpt.isPresent()) {
+          Product prod = prodOpt.get();
+          if (checkAvailability && !prod.isAvailable()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Producto agotado: " + prod.getName());
+          }
+          basePrice = prod.getPrice();
+          item.setName(prod.getName());
+        } else if (checkAvailability) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Producto no encontrado: " + item.getProductId());
         }
-        basePrice = prod.getPrice();
-        item.setName(prod.getName());
       }
 
       double extrasSum = 0.0;
@@ -237,10 +245,20 @@ public class OrderService {
         .findFirst();
   }
 
+  private boolean canMergeItems(Order.OrderItem a, Order.OrderItem b) {
+    if (a.getProductId() == null || !a.getProductId().equals(b.getProductId())) return false;
+    String notesA = a.getNotes() != null ? a.getNotes().trim() : "";
+    String notesB = b.getNotes() != null ? b.getNotes().trim() : "";
+    if (!notesA.equals(notesB)) return false;
+    boolean extrasAEmpty = a.getExtras() == null || a.getExtras().isEmpty();
+    boolean extrasBEmpty = b.getExtras() == null || b.getExtras().isEmpty();
+    return extrasAEmpty && extrasBEmpty;
+  }
+
   /**
-   * Crea o agrega nuevos platos a la cuenta abierta de una mesa escaneada por QR.
+   * Crea o agrega nuevos platos a la cuenta abierta de una mesa (solo Administrador).
    */
-  public Order submitTableQrOrder(Order incoming) {
+  public Order submitAdminTableOrder(Order incoming) {
     String tableLabel = normalizeTableLabel(incoming.getTableOrAddress());
     if (incoming.getItems() == null || incoming.getItems().isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Debes agregar al menos un plato.");
@@ -254,7 +272,15 @@ public class OrderService {
     if (openOpt.isPresent()) {
       Order existing = openOpt.get();
       List<Order.OrderItem> merged = new ArrayList<>(existing.getItems() != null ? existing.getItems() : List.of());
-      merged.addAll(incoming.getItems());
+      for (Order.OrderItem newItem : incoming.getItems()) {
+        Optional<Order.OrderItem> match = merged.stream().filter(it -> canMergeItems(it, newItem)).findFirst();
+        if (match.isPresent()) {
+          int nextQty = Math.min(MAX_QTY_PER_ITEM, match.get().getQty() + Math.max(1, newItem.getQty()));
+          match.get().setQty(nextQty);
+        } else {
+          merged.add(newItem);
+        }
+      }
       existing.setItems(merged);
       if (!customerName.isBlank() && (existing.getCustomerName() == null || existing.getCustomerName().isBlank() || existing.getCustomerName().startsWith("Mesa "))) {
         existing.setCustomerName(customerName);
@@ -263,10 +289,9 @@ public class OrderService {
         String prev = existing.getNotes() != null ? existing.getNotes().trim() : "";
         existing.setNotes(prev.isBlank() ? notes : trimMax(prev + " | " + notes, 250));
       }
-      existing.setStatus("nuevo");
       existing.setPaymentMethod("Cuenta Abierta");
       existing.setPaymentStatus("abierta");
-      existing.setTotal(recalculateOrderTotal(existing));
+      existing.setTotal(recalculateOrderTotal(existing, false));
       existing.setUpdatedAt(Instant.now());
 
       Order saved = orderRepo.save(existing);
@@ -276,7 +301,7 @@ public class OrderService {
 
     incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
     incoming.setCreatedAt(Instant.now());
-    incoming.setSource("QR Mesa");
+    incoming.setSource("Mesas");
     incoming.setServiceType("Salón");
     incoming.setTableOrAddress(tableLabel);
     incoming.setCustomerName(customerName.isBlank() ? tableLabel : customerName);
@@ -286,7 +311,7 @@ public class OrderService {
     incoming.setPaymentStatus("abierta");
     incoming.setStatus("nuevo");
     incoming.setNotes(notes);
-    incoming.setTotal(recalculateOrderTotal(incoming));
+    incoming.setTotal(recalculateOrderTotal(incoming, true));
 
     Order saved = orderRepo.save(incoming);
     streamService.broadcast("order_created", saved);
@@ -294,7 +319,39 @@ public class OrderService {
   }
 
   /**
-   * Cobra y cierra una cuenta abierta de mesa desde el POS (permitiendo agregar/editar platos antes de cobrar).
+   * Actualiza los platos de una cuenta abierta de mesa (agregar, cambiar cantidad o eliminar platos).
+   * Si la lista queda vacía, cancela/libera la cuenta de la mesa.
+   */
+  public Order updateOpenTableItems(String orderId, List<Order.OrderItem> updatedItems) {
+    Order existing = orderRepo.findById(orderId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada"));
+
+    if (!"abierta".equalsIgnoreCase(existing.getPaymentStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta cuenta ya fue cerrada y no puede modificarse.");
+    }
+
+    if (updatedItems == null || updatedItems.isEmpty()) {
+      existing.setItems(new ArrayList<>());
+      existing.setTotal(0.0);
+      existing.setPaymentStatus("cerrada");
+      existing.setStatus("cancelado");
+      existing.setUpdatedAt(Instant.now());
+      Order saved = orderRepo.save(existing);
+      streamService.broadcast("order_updated", saved);
+      return saved;
+    }
+
+    existing.setItems(updatedItems);
+    existing.setTotal(recalculateOrderTotal(existing, false));
+    existing.setUpdatedAt(Instant.now());
+
+    Order saved = orderRepo.save(existing);
+    streamService.broadcast("order_updated", saved);
+    return saved;
+  }
+
+  /**
+   * Cobra y cierra una cuenta abierta de mesa desde el panel de Administración o POS.
    */
   public Order payAndCloseOrder(
       String orderId, String paymentMethod, double cashReceived, List<Order.OrderItem> updatedItems) {
@@ -309,7 +366,7 @@ public class OrderService {
     existing.setPaymentStatus("pagado");
     existing.setStatus("entregado");
     existing.setCashReceived(cashReceived);
-    existing.setTotal(recalculateOrderTotal(existing));
+    existing.setTotal(recalculateOrderTotal(existing, false));
     if (existing.getCashReceived() <= 0) {
       existing.setCashReceived(existing.getTotal());
     }

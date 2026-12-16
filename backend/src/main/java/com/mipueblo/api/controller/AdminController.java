@@ -77,6 +77,19 @@ public class AdminController {
         orderId, req.paymentMethod(), req.cashReceived(), req.items());
   }
 
+  @PostMapping("/table-orders")
+  public Order submitAdminTableOrder(@RequestBody Order order) {
+    return orderService.submitAdminTableOrder(order);
+  }
+
+  public record UpdateItemsRequest(List<Order.OrderItem> items) {}
+
+  @PutMapping("/orders/{orderId}/items")
+  public Order updateOpenTableItems(
+      @PathVariable String orderId, @RequestBody UpdateItemsRequest req) {
+    return orderService.updateOpenTableItems(orderId, req.items());
+  }
+
   @GetMapping(value = "/orders/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   public SseEmitter streamOrders() {
     return streamService.subscribe();

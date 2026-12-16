@@ -675,10 +675,20 @@ window.AppStore = (function () {
     );
   }
 
-  async function submitTableQrOrder(payload) {
+  function canMergeTableItems(a, b) {
+    if (!a?.productId || a.productId !== b?.productId) return false;
+    const notesA = String(a.notes || "").trim();
+    const notesB = String(b.notes || "").trim();
+    if (notesA !== notesB) return false;
+    const exA = Array.isArray(a.extras) ? a.extras.length : 0;
+    const exB = Array.isArray(b.extras) ? b.extras.length : 0;
+    return exA === 0 && exB === 0;
+  }
+
+  async function submitTableOrder(payload) {
     const table = normalizeTableLabel(payload.tableOrAddress);
     const body = {
-      source: "QR Mesa",
+      source: "Mesas",
       serviceType: "Salón",
       tableOrAddress: table,
       customerName: payload.customerName || table,
@@ -689,30 +699,42 @@ window.AppStore = (function () {
       total: Number(payload.total || 0),
       notes: payload.notes || "",
     };
-    try {
-      const res = await apiFetch("/public/table-orders", {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-      if (res.ok) {
-        const saved = await res.json();
-        createOrder(saved);
-        return saved;
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch("/admin/table-orders", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          createOrder(saved);
+          return saved;
+        }
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || errData.error || "No se pudo agregar a la mesa.");
+      } catch (err) {
+        if (apiOnline) throw err;
+        /* fallback local solo si API está offline */
       }
-    } catch {
-      /* fallback local */
     }
     // Fallback local: acumular en la cuenta abierta si ya existe para esa mesa
     const existingOpen = getOpenTableOrders().find(
       (o) => String(o.tableOrAddress || "").toLowerCase() === table.toLowerCase()
     );
     if (existingOpen) {
-      const mergedItems = [...(existingOpen.items || []), ...(body.items || [])];
+      const mergedItems = JSON.parse(JSON.stringify(existingOpen.items || []));
+      for (const incoming of body.items || []) {
+        const match = mergedItems.find((it) => canMergeTableItems(it, incoming));
+        if (match) {
+          match.qty = Math.min(20, Number(match.qty || 1) + Math.max(1, Number(incoming.qty || 1)));
+        } else {
+          mergedItems.push(incoming);
+        }
+      }
       const newTotal = mergedItems.reduce((acc, it) => acc + Number(it.unitPrice || 0) * Number(it.qty || 1), 0);
       return updateOrder(existingOpen.id, {
         items: mergedItems,
         total: newTotal,
-        status: "nuevo",
         paymentStatus: "abierta",
         paymentMethod: "Cuenta Abierta",
         notes: [existingOpen.notes, body.notes].filter(Boolean).join(" | "),
@@ -721,20 +743,50 @@ window.AppStore = (function () {
     return createOrder(body);
   }
 
+  async function updateOpenTableItems(orderId, items) {
+    const cleanItems = Array.isArray(items) ? items : [];
+    if (activeAdminUser) {
+      try {
+        const res = await apiFetch(`/admin/orders/${encodeURIComponent(orderId)}/items`, {
+          method: "PUT",
+          body: JSON.stringify({ items: cleanItems }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          createOrder(saved);
+          return saved;
+        }
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || errData.error || "No se pudo actualizar la cuenta de la mesa.");
+      } catch (err) {
+        if (apiOnline) throw err;
+        /* fallback local solo si API está offline */
+      }
+    }
+    if (cleanItems.length === 0) {
+      return updateOrder(orderId, {
+        items: [],
+        total: 0,
+        paymentStatus: "cerrada",
+        status: "cancelado",
+      });
+    }
+    const total = cleanItems.reduce(
+      (acc, it) => acc + Number(it.unitPrice || 0) * Number(it.qty || 1),
+      0
+    );
+    return updateOrder(orderId, {
+      items: cleanItems,
+      total,
+    });
+  }
+
   async function payOpenTableOrder(orderId, { paymentMethod, cashReceived, items }) {
     const cleanItems = Array.isArray(items) ? items : [];
     const total = cleanItems.reduce(
       (acc, it) => acc + Number(it.unitPrice || 0) * Number(it.qty || 1),
       0
     );
-    const updatedLocal = updateOrder(orderId, {
-      items: cleanItems,
-      total,
-      paymentMethod: paymentMethod || "Efectivo",
-      cashReceived: Number(cashReceived || total),
-      paymentStatus: "pagado",
-      status: "entregado",
-    });
 
     if (activeAdminUser) {
       try {
@@ -751,11 +803,22 @@ window.AppStore = (function () {
           createOrder(saved);
           return saved;
         }
-      } catch {
-        /* local already updated */
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || errData.error || "No se pudo cobrar y cerrar la cuenta.");
+      } catch (err) {
+        if (apiOnline) throw err;
+        /* fallback local solo si API está offline */
       }
     }
-    return updatedLocal;
+
+    return updateOrder(orderId, {
+      items: cleanItems,
+      total,
+      paymentMethod: paymentMethod || "Efectivo",
+      cashReceived: Number(cashReceived || total),
+      paymentStatus: "pagado",
+      status: "entregado",
+    });
   }
 
   async function syncAdminFromApi() {
@@ -1054,7 +1117,9 @@ window.AppStore = (function () {
     deleteQrTable,
     getOpenTableOrders,
     fetchOpenTableOrder,
-    submitTableQrOrder,
+    submitTableOrder,
+    submitTableQrOrder: submitTableOrder,
+    updateOpenTableItems,
     payOpenTableOrder,
     syncAdminFromApi,
     subscribeOmsStream,

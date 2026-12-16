@@ -58,7 +58,7 @@
     dashboard: "Dashboard General",
     pos: "Punto de Venta (POS)",
     oms: "Pedidos (OMS)",
-    mesas: "Mesas QR y Cuentas Abiertas",
+    mesas: "Gestión de Mesas y Cuentas Abiertas",
     cash: "Caja / Turnos y Arqueo",
     catalog: "Catálogo / Menú",
     settings: "Configuración del Negocio",
@@ -147,7 +147,7 @@
       <div class="kpi-card">
         <div class="kpi-label">Ticket Promedio</div>
         <div class="kpi-value">${formatMoney(avgTicket)}</div>
-        <div class="kpi-sub">POS + Delivery + Mesas QR</div>
+        <div class="kpi-sub">POS + Delivery + Mesas</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Entregados</div>
@@ -207,9 +207,10 @@
     }
 
     // Ventas por canal
-    const bySource = { "POS Caja": 0, "Carta Digital": 0, "QR Mesa": 0 };
+    const bySource = { "POS Caja": 0, "Carta Digital": 0, Mesas: 0 };
     validOrders.forEach((o) => {
-      bySource[o.source] = (bySource[o.source] || 0) + Number(o.total || 0);
+      const key = o.source === "QR Mesa" ? "Mesas" : o.source;
+      bySource[key] = (bySource[key] || 0) + Number(o.total || 0);
     });
     document.getElementById("dash-channels").innerHTML = Object.entries(bySource)
       .map(([name, val]) => {
@@ -396,6 +397,7 @@
   let posModalState = {
     product: null,
     editIdx: null,
+    targetMesa: null,
     flavors: new Set(),
     extras: new Set(),
     qty: 1,
@@ -417,8 +419,12 @@
       posCustomSubmitPrice.textContent = formatMoney(getPosModalUnitPrice() * posModalState.qty);
     }
     if (posCustomSubmitLabel) {
-      posCustomSubmitLabel.textContent =
-        posModalState.editIdx !== null ? "GUARDAR CAMBIOS" : "AGREGAR AL PEDIDO";
+      if (posModalState.targetMesa) {
+        posCustomSubmitLabel.textContent = `AGREGAR A ${posModalState.targetMesa.toUpperCase()}`;
+      } else {
+        posCustomSubmitLabel.textContent =
+          posModalState.editIdx !== null ? "GUARDAR CAMBIOS" : "AGREGAR AL PEDIDO";
+      }
     }
   }
 
@@ -475,10 +481,11 @@
     });
   }
 
-  function openPosProductModal(prod, editIdx = null) {
+  function openPosProductModal(prod, editIdx = null, opts = {}) {
     posModalState.product = prod;
     posModalState.editIdx = editIdx;
-    if (editIdx !== null && posCart[editIdx]) {
+    posModalState.targetMesa = opts.targetMesa || null;
+    if (editIdx !== null && !posModalState.targetMesa && posCart[editIdx]) {
       const it = posCart[editIdx];
       posModalState.flavors = new Set(it.flavors || []);
       posModalState.extras = new Set((it.extras || []).map((e) => e.id));
@@ -499,7 +506,7 @@
     if (posCustomBasePrice) posCustomBasePrice.textContent = formatMoney(prod.price);
     if (posCustomDesc) posCustomDesc.textContent = prod.description || "";
 
-    const isAlitas = prod.category === "alitas";
+    const isAlitas = prod.category === "alitas" || /alita/i.test(prod.name || "");
     if (posCustomFlavorsSec) posCustomFlavorsSec.style.display = isAlitas ? "block" : "none";
     if (isAlitas) renderPosModalFlavors();
 
@@ -529,8 +536,9 @@
       updatePosModalFooter();
     }
   });
-  document.getElementById("pos-custom-submit")?.addEventListener("click", () => {
+  document.getElementById("pos-custom-submit")?.addEventListener("click", async () => {
     if (!posModalState.product) return;
+    const submitBtn = document.getElementById("pos-custom-submit");
     const chosenFlavors = Array.from(posModalState.flavors);
     const chosenExtras = (cfg.extras || []).filter((e) => posModalState.extras.has(e.id));
     const rawNotes = (posCustomNotes?.value.trim() || "").slice(0, 200);
@@ -545,6 +553,7 @@
       productId: posModalState.product.id,
       name: posModalState.product.name,
       image: posModalState.product.image,
+      basePrice: posModalState.product.price,
       unitPrice: getPosModalUnitPrice(),
       qty: posModalState.qty,
       creams: [],
@@ -553,6 +562,30 @@
       rawNotes,
       notes: combinedNotes,
     };
+
+    if (posModalState.targetMesa) {
+      const targetMesa = posModalState.targetMesa;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        await store.submitTableOrder({
+          tableOrAddress: targetMesa,
+          customerName: targetMesa,
+          notes: "",
+          items: [entry],
+          total: entry.unitPrice * entry.qty,
+        });
+        posModalState.targetMesa = null;
+        posCustomModal?.classList.remove("open");
+        renderAll();
+        if (activeMesaAddTarget) renderMesaAddProductsGrid();
+        showToast(`➕ ${entry.qty}x ${entry.name} agregado a ${targetMesa}`);
+      } catch (err) {
+        showToast(`❌ ${err?.message || "No se pudo agregar el producto a la mesa"}`);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      return;
+    }
 
     if (posModalState.editIdx !== null) {
       posCart[posModalState.editIdx] = entry;
@@ -765,55 +798,68 @@
     renderPosTicket();
   });
 
-  // Botón en POS: lleva directo a la sección completa de Mesas QR
-  const qrModal = document.getElementById("qr-mesas-modal");
+  // Botón en POS: lleva directo a la sección completa de Gestión de Mesas
   document.getElementById("btn-open-qr-modal")?.addEventListener("click", () => {
     switchView("mesas");
   });
-  document.getElementById("btn-close-qr-modal")?.addEventListener("click", () => {
-    qrModal?.classList.remove("open");
-  });
 
-  /* --- 3B. GESTIÓN COMPLETA DE MESAS QR Y CUENTAS ABIERTAS --- */
+  /* --- 3B. GESTIÓN DE MESAS Y CUENTAS ABIERTAS (SOLO ADMINISTRADOR) --- */
   let activeMesaAddTarget = null;
+  let activeMesaAddCategory = "all";
   let activeMesaPayOrderId = null;
   let activeMesaPayMethod = "Efectivo";
 
-  function getMesaQrUrl(tableName) {
-    const base = window.location.href.replace(/[^/]*$/, "mesa.html");
-    return `${base}?mesa=${encodeURIComponent(tableName)}`;
+  function formatMesaItemDetails(it) {
+    const parts = [];
+    if (Array.isArray(it.extras) && it.extras.length > 0) {
+      parts.push("Adic: " + it.extras.map((e) => e.name).join(", "));
+    }
+    if (it.notes && String(it.notes).trim()) {
+      parts.push(String(it.notes).trim());
+    }
+    return parts.join(" · ");
   }
 
-  function printMesaQrCard(tableName, url, qrImg) {
-    const brandName = store.getBrand().name || "Mi Pueblo";
-    const win = window.open("", "_blank", "width=420,height=560");
-    if (!win) return;
-    win.document.write(`
-      <!doctype html>
-      <html lang="es"><head><meta charset="utf-8"><title>QR ${esc(tableName)}</title>
-      <style>
-        body{font-family:system-ui,sans-serif;text-align:center;padding:32px;color:#111}
-        .card{border:2px solid #111;border-radius:20px;padding:24px;max-width:300px;margin:0 auto}
-        h1{margin:0 0 6px;font-size:24px}
-        h2{margin:0 0 16px;font-size:18px;color:#3b00ff}
-        img{width:220px;height:220px;display:block;margin:0 auto 14px}
-        p{font-size:13px;color:#444;margin:0}
-      </style></head><body>
-      <div class="card">
-        <h1>${esc(brandName)}</h1>
-        <h2>🍽️ ${esc(tableName)}</h2>
-        <img src="${qrImg}" alt="QR ${esc(tableName)}" />
-        <p>Escanea con tu celular para ver la carta y pedir desde tu mesa.</p>
-      </div>
-      <script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>
-      </body></html>
-    `);
-    win.document.close();
+  async function modifyOpenTableItem(orderId, itemIndex, delta) {
+    const order = store.getOrderById(orderId);
+    if (!order) return;
+    const nextItems = JSON.parse(JSON.stringify(order.items || []));
+    const target = nextItems[itemIndex];
+    if (!target) return;
+
+    if (delta === 0) {
+      nextItems.splice(itemIndex, 1);
+    } else {
+      const nextQty = Number(target.qty || 1) + delta;
+      if (nextQty <= 0) {
+        nextItems.splice(itemIndex, 1);
+      } else {
+        target.qty = Math.min(20, nextQty);
+      }
+    }
+
+    try {
+      await store.updateOpenTableItems(orderId, nextItems);
+      if (activeOpenTabId === orderId && nextItems.length === 0) {
+        activeOpenTabId = null;
+        posCart = [];
+      }
+      renderAll();
+      if (activeMesaAddTarget) renderMesaAddProductsGrid();
+      if (nextItems.length === 0) {
+        showToast(`✅ Cuenta de ${order.tableOrAddress} vaciada y mesa disponible`);
+      } else {
+        showToast(`✅ Cuenta de ${order.tableOrAddress} actualizada`);
+      }
+    } catch (err) {
+      showToast(`❌ ${err?.message || "No se pudo actualizar el pedido de la mesa"}`);
+    }
   }
 
   function renderMesaAddProductsGrid() {
     const grid = document.getElementById("mesa-add-products-grid");
     const totalBadge = document.getElementById("mesa-add-running-total");
+    const currentWrap = document.getElementById("mesa-add-current-items");
     if (!grid || !activeMesaAddTarget) return;
 
     const openTabs = store.getOpenTableOrders ? store.getOpenTableOrders() : [];
@@ -826,10 +872,74 @@
         : "Cuenta nueva: $ 0";
     }
 
+    if (currentWrap) {
+      if (currentTab && (currentTab.items || []).length > 0) {
+        currentWrap.innerHTML = `
+          <div style="border:1px solid #d6d3d1;border-radius:12px;padding:0.6rem 0.75rem;background:#fafaf9">
+            <div style="font-size:0.75rem;font-weight:800;color:#44403c;margin-bottom:0.4rem">🧾 Productos en la cuenta de ${esc(activeMesaAddTarget)} (puedes ajustar o eliminar):</div>
+            <div style="display:flex;flex-direction:column;gap:0.3rem;max-height:140px;overflow-y:auto">
+              ${currentTab.items
+                .map((it, idx) => {
+                  const detail = formatMesaItemDetails(it);
+                  return `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.78rem;padding:0.25rem 0;border-bottom:1px dashed #e7e5e4">
+                    <div style="flex:1;min-width:0">
+                      <div><strong>${it.qty}x</strong> ${esc(it.name)}</div>
+                      ${detail ? `<div style="font-size:0.7rem;color:#57534e">${esc(detail)}</div>` : ""}
+                    </div>
+                    <span style="font-weight:700;color:#1c1917;white-space:nowrap">${formatMoney(Number(it.unitPrice || 0) * Number(it.qty || 1))}</span>
+                    <div style="display:inline-flex;align-items:center;gap:0.2rem">
+                      <button type="button" class="btn-secondary" data-modal-item-dec="${currentTab.id}" data-idx="${idx}" title="Restar 1" style="height:24px;min-width:24px;padding:0 0.35rem;font-size:0.75rem;font-weight:800">−</button>
+                      <button type="button" class="btn-secondary" data-modal-item-inc="${currentTab.id}" data-idx="${idx}" title="Sumar 1" style="height:24px;min-width:24px;padding:0 0.35rem;font-size:0.75rem;font-weight:800">+</button>
+                      <button type="button" class="btn-secondary" data-modal-item-del="${currentTab.id}" data-idx="${idx}" title="Eliminar producto" style="height:24px;min-width:24px;padding:0 0.35rem;font-size:0.72rem;color:#dc2626;border-color:#fecaca">🗑️</button>
+                    </div>
+                  </div>
+                `;
+                })
+                .join("")}
+            </div>
+          </div>
+        `;
+        currentWrap.querySelectorAll("[data-modal-item-dec]").forEach((b) => {
+          b.addEventListener("click", () => modifyOpenTableItem(b.dataset.modalItemDec, Number(b.dataset.idx), -1));
+        });
+        currentWrap.querySelectorAll("[data-modal-item-inc]").forEach((b) => {
+          b.addEventListener("click", () => modifyOpenTableItem(b.dataset.modalItemInc, Number(b.dataset.idx), 1));
+        });
+        currentWrap.querySelectorAll("[data-modal-item-del]").forEach((b) => {
+          b.addEventListener("click", () => modifyOpenTableItem(b.dataset.modalItemDel, Number(b.dataset.idx), 0));
+        });
+      } else {
+        currentWrap.innerHTML = "";
+      }
+    }
+
+    const catWrap = document.getElementById("mesa-add-cat-tabs");
+    if (catWrap) {
+      const cats = [{ id: "all", label: "Todos" }, ...(cfg.categories || [])];
+      catWrap.innerHTML = cats
+        .map(
+          (c) => `
+          <button type="button" class="pos-cat-btn ${c.id === activeMesaAddCategory ? "active" : ""}" data-madd-cat="${c.id}">
+            ${c.label}
+          </button>
+        `
+        )
+        .join("");
+      catWrap.querySelectorAll("[data-madd-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeMesaAddCategory = btn.dataset.maddCat;
+          renderMesaAddProductsGrid();
+        });
+      });
+    }
+
     const q = (document.getElementById("mesa-add-search")?.value || "").trim().toLowerCase();
     const prods = store.getProducts().filter((p) => {
       if (p.available === false) return false;
-      return !q || p.name.toLowerCase().includes(q);
+      const okCat = activeMesaAddCategory === "all" || p.category === activeMesaAddCategory;
+      const okQ = !q || p.name.toLowerCase().includes(q);
+      return q ? okQ : okCat;
     });
 
     grid.innerHTML = prods
@@ -838,49 +948,24 @@
         <button type="button" data-madd-prod="${p.id}" style="text-align:left;border:1.5px solid #e7e5e4;border-radius:12px;padding:0.55rem;background:#fff;cursor:pointer;display:flex;flex-direction:column;gap:0.3rem">
           <img src="${p.image}" alt="${esc(p.name)}" style="width:100%;height:78px;object-fit:cover;border-radius:8px" />
           <strong style="font-size:0.78rem;line-height:1.2;color:#1c1917">${esc(p.name)}</strong>
-          <span style="font-size:0.78rem;font-weight:800;color:#3b00ff">${formatMoney(p.price)} · + Agregar</span>
+          <span style="font-size:0.78rem;font-weight:800;color:#3b00ff">${formatMoney(p.price)} · Personalizar +</span>
         </button>
       `
       )
       .join("");
 
     grid.querySelectorAll("[data-madd-prod]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         const prod = store.getProducts().find((p) => p.id === btn.dataset.maddProd);
         if (!prod || !activeMesaAddTarget) return;
-        btn.disabled = true;
-        try {
-          await store.submitTableQrOrder({
-            tableOrAddress: activeMesaAddTarget,
-            customerName: activeMesaAddTarget,
-            notes: "Agregado desde Admin",
-            items: [
-              {
-                productId: prod.id,
-                name: prod.name,
-                image: prod.image,
-                basePrice: prod.price,
-                unitPrice: prod.price,
-                qty: 1,
-                creams: [],
-                extras: [],
-                notes: "",
-              },
-            ],
-            total: prod.price,
-          });
-          renderAll();
-          renderMesaAddProductsGrid();
-          showToast(`➕ 1x ${prod.name} agregado a ${activeMesaAddTarget}`);
-        } finally {
-          btn.disabled = false;
-        }
+        openPosProductModal(prod, null, { targetMesa: activeMesaAddTarget });
       });
     });
   }
 
   function openMesaAddModal(tableName) {
     activeMesaAddTarget = tableName;
+    activeMesaAddCategory = "all";
     const title = document.getElementById("mesa-add-title");
     if (title) title.textContent = `➕ Agregar Productos — ${tableName}`;
     const search = document.getElementById("mesa-add-search");
@@ -913,14 +998,18 @@
     document.getElementById("mesa-pay-title").textContent = `💰 Cobrar Cuenta — ${order.tableOrAddress} (${order.id})`;
     document.getElementById("mesa-pay-total").textContent = formatMoney(order.total);
     document.getElementById("mesa-pay-items").innerHTML = (order.items || [])
-      .map(
-        (it) => `
-        <div style="display:flex;justify-content:space-between;padding:0.32rem 0;border-bottom:1px dashed #e7e5e4;font-size:0.82rem">
-          <span><strong>${it.qty}x</strong> ${esc(it.name)}</span>
-          <strong>${formatMoney(Number(it.unitPrice || 0) * Number(it.qty || 1))}</strong>
+      .map((it) => {
+        const detail = formatMesaItemDetails(it);
+        return `
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;padding:0.35rem 0;border-bottom:1px dashed #e7e5e4;font-size:0.82rem">
+          <div>
+            <div><strong>${it.qty}x</strong> ${esc(it.name)}</div>
+            ${detail ? `<div style="font-size:0.72rem;color:#57534e">${esc(detail)}</div>` : ""}
+          </div>
+          <strong style="white-space:nowrap">${formatMoney(Number(it.unitPrice || 0) * Number(it.qty || 1))}</strong>
         </div>
-      `
-      )
+      `;
+      })
       .join("");
 
     document.querySelectorAll("#mesa-pay-method-pills .pay-pill").forEach((b) => {
@@ -954,30 +1043,57 @@
     if (!activeMesaPayOrderId) return;
     const order = store.getOrderById(activeMesaPayOrderId);
     if (!order) return;
+    const payBtn = document.getElementById("btn-confirm-mesa-pay");
+    const rawCashInput = document.getElementById("mesa-pay-cash-input")?.value;
     const received =
       activeMesaPayMethod === "Efectivo"
-        ? Number(document.getElementById("mesa-pay-cash-input")?.value || order.total)
-        : order.total;
-    const closed = await store.payOpenTableOrder(order.id, {
-      paymentMethod: activeMesaPayMethod,
-      cashReceived: received,
-      items: order.items || [],
-    });
-    activeMesaPayOrderId = null;
-    document.getElementById("mesa-pay-modal")?.classList.remove("open");
-    renderAll();
-    if (closed) openReceiptModal(closed);
-    showToast(`💰 Cuenta de ${order.tableOrAddress} cobrada y cerrada (${activeMesaPayMethod})`);
+        ? rawCashInput && Number(rawCashInput) > 0
+          ? Number(rawCashInput)
+          : Number(order.total || 0)
+        : Number(order.total || 0);
+
+    if (activeMesaPayMethod === "Efectivo" && received < Number(order.total || 0)) {
+      showToast("❌ El monto recibido en efectivo debe ser mayor o igual al total.");
+      return;
+    }
+
+    if (payBtn) {
+      payBtn.disabled = true;
+      payBtn.textContent = "Cerrando cuenta...";
+    }
+    try {
+      const closed = await store.payOpenTableOrder(order.id, {
+        paymentMethod: activeMesaPayMethod,
+        cashReceived: received,
+        items: order.items || [],
+      });
+      if (activeOpenTabId === order.id) {
+        activeOpenTabId = null;
+        posCart = [];
+      }
+      activeMesaPayOrderId = null;
+      document.getElementById("mesa-pay-modal")?.classList.remove("open");
+      renderAll();
+      if (closed) openReceiptModal(closed);
+      showToast(`💰 Cuenta de ${order.tableOrAddress} cobrada y cerrada (${activeMesaPayMethod})`);
+    } catch (err) {
+      showToast(`❌ ${err?.message || "No se pudo cerrar la cuenta de la mesa"}`);
+    } finally {
+      if (payBtn) {
+        payBtn.disabled = false;
+        payBtn.textContent = "💰 Cobrar y Cerrar Cuenta";
+      }
+    }
   });
 
   document.getElementById("btn-add-qr-mesa")?.addEventListener("click", () => {
     const existing = store.getQrTables();
     const suggested = `Mesa ${existing.length + 1}`;
-    const name = window.prompt("Nombre de la nueva mesa / QR:", suggested);
+    const name = window.prompt("Nombre de la nueva mesa:", suggested);
     if (!name || !name.trim()) return;
     store.addQrTable(name.trim());
     renderAll();
-    showToast(`✅ ${name.trim()} creada con su código QR`);
+    showToast(`✅ ${name.trim()} creada`);
   });
 
   function renderMesasQrView() {
@@ -1006,8 +1122,6 @@
         const openOrder = openTabs.find(
           (o) => String(o.tableOrAddress || "").toLowerCase() === t.name.toLowerCase()
         );
-        const url = getMesaQrUrl(t.name);
-        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(url)}`;
         const isBusy = Boolean(openOrder);
         return `
           <article class="panel-card" style="padding:1rem;border:2px solid ${
@@ -1028,42 +1142,44 @@
               </div>
             </div>
 
-            <div style="display:flex;gap:0.85rem;align-items:center;background:#fafaf9;border:1px solid #e7e5e4;border-radius:12px;padding:0.65rem">
-              <img src="${qrImg}" alt="QR ${esc(t.name)}" style="width:92px;height:92px;border-radius:8px;flex-shrink:0;background:#fff" />
-              <div style="display:flex;flex-direction:column;gap:0.35rem;flex:1">
-                <a href="${url}" target="_blank" rel="noopener" class="btn-secondary" style="height:28px;font-size:0.74rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:center">📱 Abrir Carta QR</a>
-                <button type="button" class="btn-secondary" data-copy-mesa-url="${url}" style="height:28px;font-size:0.74rem">📋 Copiar enlace</button>
-                <button type="button" class="btn-secondary" data-print-mesa-qr="${t.id}" style="height:28px;font-size:0.74rem">🖨️ Imprimir QR</button>
-              </div>
-            </div>
-
             <div style="border-top:1px solid #f5f5f4;padding-top:0.6rem;flex:1">
               ${
                 isBusy
                   ? `
-                    <div style="font-size:0.76rem;color:#57534e;margin-bottom:0.35rem;font-weight:700">Consumo acumulado:</div>
-                    <div style="max-height:115px;overflow-y:auto;font-size:0.78rem;display:flex;flex-direction:column;gap:0.2rem;margin-bottom:0.5rem">
+                    <div style="font-size:0.76rem;color:#57534e;margin-bottom:0.4rem;font-weight:700">Consumo acumulado:</div>
+                    <div style="max-height:175px;overflow-y:auto;font-size:0.78rem;display:flex;flex-direction:column;gap:0.35rem;margin-bottom:0.55rem">
                       ${(openOrder.items || [])
-                        .map(
-                          (it) =>
-                            `<div style="display:flex;justify-content:space-between"><span><strong>${it.qty}x</strong> ${esc(
-                              it.name
-                            )}</span><span>${formatMoney(Number(it.unitPrice || 0) * Number(it.qty || 1))}</span></div>`
-                        )
+                        .map((it, idx) => {
+                          const detail = formatMesaItemDetails(it);
+                          return `
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;padding:0.25rem 0;border-bottom:1px dashed #f0eeeb">
+                              <div style="flex:1;min-width:0">
+                                <div><strong>${it.qty}x</strong> ${esc(it.name)}</div>
+                                ${detail ? `<div style="font-size:0.7rem;color:#57534e">${esc(detail)}</div>` : ""}
+                                <div style="font-size:0.72rem;color:#57534e">${formatMoney(Number(it.unitPrice || 0) * Number(it.qty || 1))}</div>
+                              </div>
+                              <div style="display:inline-flex;align-items:center;gap:0.2rem;flex-shrink:0">
+                                <button type="button" class="btn-secondary" data-mesa-item-dec="${openOrder.id}" data-idx="${idx}" title="Restar 1" style="height:24px;min-width:24px;padding:0 0.35rem;font-size:0.75rem;font-weight:800">−</button>
+                                <button type="button" class="btn-secondary" data-mesa-item-inc="${openOrder.id}" data-idx="${idx}" title="Sumar 1" style="height:24px;min-width:24px;padding:0 0.35rem;font-size:0.75rem;font-weight:800">+</button>
+                                <button type="button" class="btn-secondary" data-mesa-item-del="${openOrder.id}" data-idx="${idx}" title="Eliminar de la cuenta" style="height:24px;min-width:24px;padding:0 0.35rem;font-size:0.72rem;color:#dc2626;border-color:#fecaca">🗑️</button>
+                              </div>
+                            </div>
+                          `;
+                        })
                         .join("")}
                     </div>
-                    <div style="display:flex;justify-content:space-between;font-size:0.96rem;font-weight:800;color:#065f46;border-top:1px dashed #a7f3d0;padding-top:0.4rem">
+                    <div style="display:flex;justify-content:space-between;font-size:0.96rem;font-weight:800;color:#065f46;border-top:1px dashed #a7f3d0;padding-top:0.45rem">
                       <span>Total Cuenta:</span>
                       <span>${formatMoney(openOrder.total)}</span>
                     </div>
                   `
-                  : `<div style="font-size:0.78rem;color:#78716c;text-align:center;padding:0.65rem 0">Sin consumo activo. Escanea el QR o agrega productos para abrir cuenta.</div>`
+                  : `<div style="font-size:0.8rem;color:#78716c;text-align:center;padding:1.1rem 0.5rem">Mesa libre. Agrega productos para abrir una cuenta.</div>`
               }
             </div>
 
             <div style="display:flex;flex-direction:column;gap:0.45rem">
               <button type="button" class="btn-secondary" data-add-prod-mesa="${esc(t.name)}" style="height:36px;font-size:0.8rem;font-weight:800">
-                ➕ Agregar Productos a ${esc(t.name)}
+                ${isBusy ? `➕ Agregar / Editar Productos (${esc(t.name)})` : `➕ Abrir Cuenta en ${esc(t.name)}`}
               </button>
               ${
                 isBusy
@@ -1096,32 +1212,29 @@
       btn.addEventListener("click", () => {
         const tbl = tables.find((x) => x.id === btn.dataset.delMesa);
         if (!tbl) return;
-        if (!window.confirm(`¿Eliminar "${tbl.name}" y su QR?`)) return;
+        if (!window.confirm(`¿Eliminar "${tbl.name}"?`)) return;
         store.deleteQrTable(tbl.id);
         renderAll();
         showToast(`🗑️ "${tbl.name}" eliminada`);
       });
     });
 
-    grid.querySelectorAll("[data-copy-mesa-url]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(btn.dataset.copyMesaUrl);
-          showToast("📋 Enlace QR copiado");
-        } catch {
-          /* noop */
-        }
-      });
+    grid.querySelectorAll("[data-mesa-item-dec]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        modifyOpenTableItem(btn.dataset.mesaItemDec, Number(btn.dataset.idx), -1)
+      );
     });
 
-    grid.querySelectorAll("[data-print-mesa-qr]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const tbl = tables.find((x) => x.id === btn.dataset.printMesaQr);
-        if (!tbl) return;
-        const url = getMesaQrUrl(tbl.name);
-        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(url)}`;
-        printMesaQrCard(tbl.name, url, qrImg);
-      });
+    grid.querySelectorAll("[data-mesa-item-inc]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        modifyOpenTableItem(btn.dataset.mesaItemInc, Number(btn.dataset.idx), 1)
+      );
+    });
+
+    grid.querySelectorAll("[data-mesa-item-del]").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        modifyOpenTableItem(btn.dataset.mesaItemDel, Number(btn.dataset.idx), 0)
+      );
     });
 
     grid.querySelectorAll("[data-add-prod-mesa]").forEach((btn) => {
@@ -1144,20 +1257,24 @@
         : total;
 
     if (activeOpenTabId) {
-      const closedOrder = await store.payOpenTableOrder(activeOpenTabId, {
-        paymentMethod: posPayment,
-        cashReceived,
-        items: JSON.parse(JSON.stringify(posCart)),
-      });
-      activeOpenTabId = null;
-      posCart = [];
-      document.getElementById("pos-customer-name").value = "";
-      document.getElementById("pos-cash-received").value = "";
-      renderPosOpenTables();
-      renderPosTicket();
-      renderAll();
-      if (closedOrder) openReceiptModal(closedOrder);
-      showToast(`💰 Cuenta ${closedOrder?.tableOrAddress || ""} cobrada y cerrada (${posPayment})`);
+      try {
+        const closedOrder = await store.payOpenTableOrder(activeOpenTabId, {
+          paymentMethod: posPayment,
+          cashReceived,
+          items: JSON.parse(JSON.stringify(posCart)),
+        });
+        activeOpenTabId = null;
+        posCart = [];
+        document.getElementById("pos-customer-name").value = "";
+        document.getElementById("pos-cash-received").value = "";
+        renderPosOpenTables();
+        renderPosTicket();
+        renderAll();
+        if (closedOrder) openReceiptModal(closedOrder);
+        showToast(`💰 Cuenta ${closedOrder?.tableOrAddress || ""} cobrada y cerrada (${posPayment})`);
+      } catch (err) {
+        showToast(`❌ ${err?.message || "No se pudo cerrar la cuenta"}`);
+      }
       return;
     }
 
@@ -1203,8 +1320,11 @@
       let okFilter = true;
       if (omsFilter === "Carta Digital") {
         okFilter = o.source === "Carta Digital" || o.serviceType === "Delivery";
-      } else if (omsFilter === "QR Mesa") {
-        okFilter = o.source === "QR Mesa";
+      } else if (omsFilter === "Mesas" || omsFilter === "QR Mesa") {
+        okFilter =
+          o.source === "Mesas" ||
+          o.source === "QR Mesa" ||
+          (o.serviceType === "Salón" && o.paymentStatus === "abierta");
       } else if (omsFilter === "POS Caja") {
         okFilter = o.source === "POS Caja";
       }
