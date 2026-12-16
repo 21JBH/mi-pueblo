@@ -449,6 +449,7 @@ window.AppStore = (function () {
       paymentStatus: payload.paymentStatus || (payload.source === "POS Caja" ? "pagado" : "pendiente"),
       status: payload.status || "nuevo",
       items: payload.items || [],
+      deliveryFee: payload.deliveryFee !== undefined ? Number(payload.deliveryFee) : 0,
       total: Number(payload.total || 0),
       cashReceived: Number(payload.cashReceived || payload.total || 0),
       notes: payload.notes || "",
@@ -473,6 +474,7 @@ window.AppStore = (function () {
       paymentStatus: payload.paymentStatus || "pagado",
       status: payload.status || "preparando",
       items: payload.items || [],
+      deliveryFee: payload.deliveryFee !== undefined ? Number(payload.deliveryFee) : 0,
       total: Number(payload.total || 0),
       cashReceived: Number(payload.cashReceived || payload.total || 0),
       notes: payload.notes || "",
@@ -696,6 +698,7 @@ window.AppStore = (function () {
       paymentStatus: "abierta",
       status: "nuevo",
       items: payload.items || [],
+      deliveryFee: payload.deliveryFee !== undefined ? Number(payload.deliveryFee) : 0,
       total: Number(payload.total || 0),
       notes: payload.notes || "",
     };

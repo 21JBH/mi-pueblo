@@ -246,6 +246,28 @@
                     value="Mesa 1"
                   />
                 </div>
+                <div id="pos-delivery-fee-box" style="display:none;margin-top:0.55rem;padding:0.55rem 0.65rem;border-radius:10px;background:#fafaf9;border:1px solid #e7e5e4">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem">
+                    <label for="pos-delivery-fee" style="font-size:0.75rem;font-weight:800;color:#1c1917">🛵 Costo de Domicilio:</label>
+                    <input
+                      type="number"
+                      id="pos-delivery-fee"
+                      class="field-input"
+                      style="width:110px;height:30px;font-size:0.8rem;font-weight:800"
+                      min="0"
+                      step="500"
+                      value="3000"
+                    />
+                  </div>
+                  <div id="pos-delivery-presets" style="display:flex;gap:0.3rem;flex-wrap:wrap">
+                    <button type="button" class="pos-cat-btn" data-dlv-preset="0" style="height:24px;padding:0 0.5rem;font-size:0.7rem">$ 0</button>
+                    <button type="button" class="pos-cat-btn" data-dlv-preset="2000" style="height:24px;padding:0 0.5rem;font-size:0.7rem">$ 2.000</button>
+                    <button type="button" class="pos-cat-btn" data-dlv-preset="3000" style="height:24px;padding:0 0.5rem;font-size:0.7rem">$ 3.000</button>
+                    <button type="button" class="pos-cat-btn" data-dlv-preset="4000" style="height:24px;padding:0 0.5rem;font-size:0.7rem">$ 4.000</button>
+                    <button type="button" class="pos-cat-btn" data-dlv-preset="5000" style="height:24px;padding:0 0.5rem;font-size:0.7rem">$ 5.000</button>
+                    <button type="button" class="pos-cat-btn" data-dlv-preset="6000" style="height:24px;padding:0 0.5rem;font-size:0.7rem">$ 6.000</button>
+                  </div>
+                </div>
               </div>
 
               <div class="pos-ticket-items" id="pos-ticket-items"></div>
@@ -269,6 +291,11 @@
                     placeholder="0.00"
                   />
                   <span id="pos-change-label" style="font-weight: 800; color: #059669">Vuelto: S/ 0.00</span>
+                </div>
+
+                <div id="pos-delivery-summary-row" style="display:none;justify-content:space-between;font-size:0.8rem;font-weight:700;color:#57534e;margin-bottom:0.35rem">
+                  <span>🛵 Domicilio</span>
+                  <span id="pos-delivery-summary-val">$ 3.000</span>
                 </div>
 
                 <div class="pos-total-row">
@@ -556,6 +583,10 @@
                         <label for="cfg-sla">Tiempo Estimado de Delivery</label>
                         <input type="text" id="cfg-sla" class="field-input" />
                       </div>
+                    </div>
+                    <div class="form-group">
+                      <label for="cfg-delivery-fee">Precio de Domicilio por Defecto ($)</label>
+                      <input type="number" id="cfg-delivery-fee" class="field-input" min="0" step="500" placeholder="3000" />
                     </div>
                   </div>
                 </div>

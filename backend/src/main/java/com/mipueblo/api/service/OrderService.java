@@ -1,7 +1,9 @@
 package com.mipueblo.api.service;
 
+import com.mipueblo.api.model.BusinessConfig;
 import com.mipueblo.api.model.Order;
 import com.mipueblo.api.model.Product;
+import com.mipueblo.api.repository.BusinessConfigRepository;
 import com.mipueblo.api.repository.OrderRepository;
 import com.mipueblo.api.repository.ProductRepository;
 import java.time.Instant;
@@ -19,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderService {
   private static final int MAX_ITEMS_PER_ORDER = 30;
   private static final int MAX_QTY_PER_ITEM = 20;
-  private static final double DELIVERY_FEE = 3000.0;
+  private static final double DEFAULT_DELIVERY_FEE = 3000.0;
   private static final Set<String> VALID_STATUSES =
       Set.of("nuevo", "preparando", "listo", "entregado", "cancelado");
 
@@ -34,17 +36,33 @@ public class OrderService {
 
   private final OrderRepository orderRepo;
   private final ProductRepository productRepo;
+  private final BusinessConfigRepository configRepo;
   private final OmsStreamService streamService;
   private final AtomicLong seq;
 
   public OrderService(
       OrderRepository orderRepo,
       ProductRepository productRepo,
+      BusinessConfigRepository configRepo,
       OmsStreamService streamService) {
     this.orderRepo = orderRepo;
     this.productRepo = productRepo;
+    this.configRepo = configRepo;
     this.streamService = streamService;
     this.seq = new AtomicLong(100 + orderRepo.count());
+  }
+
+  private double getConfiguredDeliveryFee() {
+    try {
+      BusinessConfig cfg = configRepo.findById("main").orElse(null);
+      if (cfg != null && cfg.getBrand() != null && cfg.getBrand().get("deliveryFee") != null) {
+        double val = Double.parseDouble(String.valueOf(cfg.getBrand().get("deliveryFee")));
+        if (Double.isFinite(val) && val >= 0) return val;
+      }
+    } catch (Exception ignored) {
+      // fallback default
+    }
+    return DEFAULT_DELIVERY_FEE;
   }
 
   private String trimMax(String val, int maxLen) {
@@ -127,8 +145,10 @@ public class OrderService {
       if (item.getExtras() != null) {
         for (Order.OrderExtra ex : item.getExtras()) {
           double officialExtraPrice = EXTRAS_CATALOG.getOrDefault(ex.getId(), ex.getPrice());
+          int exQty = Math.max(1, Math.min(MAX_QTY_PER_ITEM, ex.getQty()));
           ex.setPrice(officialExtraPrice);
-          extrasSum += officialExtraPrice;
+          ex.setQty(exQty);
+          extrasSum += officialExtraPrice * exQty;
         }
       }
       double finalUnit = basePrice + extrasSum;
@@ -136,7 +156,16 @@ public class OrderService {
       total += finalUnit * item.getQty();
     }
     if ("Delivery".equalsIgnoreCase(order.getServiceType())) {
-      total += DELIVERY_FEE;
+      double fee =
+          ("POS Caja".equalsIgnoreCase(order.getSource())
+                  && order.getDeliveryFee() != null
+                  && order.getDeliveryFee() >= 0)
+              ? order.getDeliveryFee()
+              : getConfiguredDeliveryFee();
+      order.setDeliveryFee(fee);
+      total += fee;
+    } else {
+      order.setDeliveryFee(0.0);
     }
     double rounded = Math.round(total * 100.0) / 100.0;
 

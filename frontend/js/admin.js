@@ -399,16 +399,21 @@
     editIdx: null,
     targetMesa: null,
     flavors: new Set(),
-    extras: new Set(),
+    extras: new Map(), // extraId -> qty (1..20)
     qty: 1,
   };
+
+  function formatExtraLabel(ex) {
+    const q = Number(ex?.qty || 1);
+    return q > 1 ? `${q}x ${ex.name}` : ex.name;
+  }
 
   function getPosModalUnitPrice() {
     if (!posModalState.product) return 0;
     let unit = Number(posModalState.product.price || 0);
-    posModalState.extras.forEach((id) => {
+    posModalState.extras.forEach((exQty, id) => {
       const ex = (cfg.extras || []).find((e) => e.id === id);
-      if (ex) unit += Number(ex.price || 0);
+      if (ex && exQty > 0) unit += Number(ex.price || 0) * exQty;
     });
     return unit;
   }
@@ -458,23 +463,55 @@
     if (!posCustomExtrasGrid) return;
     posCustomExtrasGrid.innerHTML = (cfg.extras || [])
       .map((ex) => {
-        const sel = posModalState.extras.has(ex.id);
+        const qty = posModalState.extras.get(ex.id) || 0;
+        const sel = qty > 0;
         return `
-          <button type="button" class="pos-opt-chip ${sel ? "selected" : ""}" data-pos-ext="${ex.id}">
+          <div class="pos-opt-chip ${sel ? "selected" : ""}" data-pos-ext-card="${ex.id}">
             <div>
               <span class="pos-opt-name">${esc(ex.name)}</span>
               <span class="pos-opt-price">+ ${formatMoney(ex.price)}</span>
             </div>
-            <span class="pos-opt-check">${sel ? "✓" : ""}</span>
-          </button>
+            <div class="pos-opt-stepper">
+              <button type="button" data-pos-ext-dec="${ex.id}" aria-label="Restar ${esc(ex.name)}">−</button>
+              <span>${qty}</span>
+              <button type="button" data-pos-ext-inc="${ex.id}" aria-label="Sumar ${esc(ex.name)}">+</button>
+            </div>
+          </div>
         `;
       })
       .join("");
-    posCustomExtrasGrid.querySelectorAll("[data-pos-ext]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.posExt;
-        if (posModalState.extras.has(id)) posModalState.extras.delete(id);
-        else posModalState.extras.add(id);
+
+    posCustomExtrasGrid.querySelectorAll("[data-pos-ext-card]").forEach((card) => {
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest(".pos-opt-stepper")) return;
+        const id = card.dataset.posExtCard;
+        const cur = posModalState.extras.get(id) || 0;
+        if (cur === 0) {
+          posModalState.extras.set(id, 1);
+          renderPosModalExtras();
+          updatePosModalFooter();
+        }
+      });
+    });
+
+    posCustomExtrasGrid.querySelectorAll("[data-pos-ext-dec]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const id = btn.dataset.posExtDec;
+        const cur = posModalState.extras.get(id) || 0;
+        if (cur <= 1) posModalState.extras.delete(id);
+        else posModalState.extras.set(id, cur - 1);
+        renderPosModalExtras();
+        updatePosModalFooter();
+      });
+    });
+
+    posCustomExtrasGrid.querySelectorAll("[data-pos-ext-inc]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const id = btn.dataset.posExtInc;
+        const cur = posModalState.extras.get(id) || 0;
+        posModalState.extras.set(id, Math.min(20, cur + 1));
         renderPosModalExtras();
         updatePosModalFooter();
       });
@@ -488,12 +525,16 @@
     if (editIdx !== null && !posModalState.targetMesa && posCart[editIdx]) {
       const it = posCart[editIdx];
       posModalState.flavors = new Set(it.flavors || []);
-      posModalState.extras = new Set((it.extras || []).map((e) => e.id));
+      posModalState.extras = new Map();
+      (it.extras || []).forEach((e) => {
+        const q = Math.max(1, Number(e.qty || 1));
+        posModalState.extras.set(e.id, (posModalState.extras.get(e.id) || 0) + q);
+      });
       posModalState.qty = it.qty || 1;
       if (posCustomNotes) posCustomNotes.value = it.rawNotes !== undefined ? it.rawNotes : it.notes || "";
     } else {
       posModalState.flavors = new Set();
-      posModalState.extras = new Set();
+      posModalState.extras = new Map();
       posModalState.qty = 1;
       if (posCustomNotes) posCustomNotes.value = "";
     }
@@ -540,7 +581,9 @@
     if (!posModalState.product) return;
     const submitBtn = document.getElementById("pos-custom-submit");
     const chosenFlavors = Array.from(posModalState.flavors);
-    const chosenExtras = (cfg.extras || []).filter((e) => posModalState.extras.has(e.id));
+    const chosenExtras = (cfg.extras || [])
+      .filter((e) => (posModalState.extras.get(e.id) || 0) > 0)
+      .map((e) => ({ ...e, qty: posModalState.extras.get(e.id) }));
     const rawNotes = (posCustomNotes?.value.trim() || "").slice(0, 200);
     const combinedNotes = [
       chosenFlavors.length ? `Sabores: ${chosenFlavors.join(", ")}` : "",
@@ -592,14 +635,14 @@
     } else {
       const sig = JSON.stringify({
         id: entry.productId,
-        e: chosenExtras.map((e) => e.id).sort(),
+        e: chosenExtras.map((e) => `${e.id}:${e.qty || 1}`).sort(),
         n: entry.notes,
       });
       const sameIdx = posCart.findIndex(
         (i) =>
           JSON.stringify({
             id: i.productId,
-            e: (i.extras || []).map((e) => e.id).sort(),
+            e: (i.extras || []).map((e) => `${e.id}:${e.qty || 1}`).sort(),
             n: i.notes || "",
           }) === sig
       );
@@ -611,8 +654,36 @@
     renderPosTicket();
   });
 
+  function getDefaultDeliveryFee() {
+    const fee = Number(store.getBrand()?.deliveryFee);
+    return Number.isFinite(fee) && fee >= 0 ? fee : 3000;
+  }
+
+  let posDeliveryFee = getDefaultDeliveryFee();
+
+  function syncPosDeliveryUI() {
+    const box = document.getElementById("pos-delivery-fee-box");
+    const input = document.getElementById("pos-delivery-fee");
+    const sumRow = document.getElementById("pos-delivery-summary-row");
+    const sumVal = document.getElementById("pos-delivery-summary-val");
+    const isDelivery = posServiceType === "Delivery";
+    if (box) box.style.display = isDelivery ? "block" : "none";
+    if (input && document.activeElement !== input) {
+      input.value = String(posDeliveryFee);
+    }
+    if (sumRow) sumRow.style.display = isDelivery && posCart.length > 0 ? "flex" : "none";
+    if (sumVal) sumVal.textContent = formatMoney(posDeliveryFee);
+    document.querySelectorAll("#pos-delivery-presets [data-dlv-preset]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.dlvPreset) === Number(posDeliveryFee));
+    });
+  }
+
   function getPosTotal() {
-    return posCart.reduce((acc, i) => acc + i.unitPrice * i.qty, 0);
+    const itemsSum = posCart.reduce((acc, i) => acc + i.unitPrice * i.qty, 0);
+    if (posServiceType === "Delivery" && posCart.length > 0) {
+      return itemsSum + Math.max(0, Number(posDeliveryFee || 0));
+    }
+    return itemsSum;
   }
 
   function updateCashChange() {
@@ -642,6 +713,7 @@
       if (openBanner) openBanner.style.display = "none";
       chargeBtn.textContent = "Cobrar y Enviar a Cocina (OMS)";
     }
+    syncPosDeliveryUI();
     updateCashChange();
 
     if (posCart.length === 0) {
@@ -659,7 +731,7 @@
             ${
               item.extras?.length
                 ? `<div style="font-size:0.7rem;color:#059669;font-weight:700">+ ${item.extras
-                    .map((e) => esc(e.name))
+                    .map((e) => esc(formatExtraLabel(e)))
                     .join(", ")}</div>`
                 : ""
             }
@@ -727,7 +799,24 @@
       } else {
         input.placeholder = "Dirección de entrega";
         input.value = "";
+        posDeliveryFee = getDefaultDeliveryFee();
       }
+      renderPosTicket();
+    });
+  });
+
+  document.getElementById("pos-delivery-fee")?.addEventListener("input", (e) => {
+    const val = Number(e.target.value);
+    posDeliveryFee = Number.isFinite(val) && val >= 0 ? val : 0;
+    renderPosTicket();
+  });
+
+  document.querySelectorAll("#pos-delivery-presets [data-dlv-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      posDeliveryFee = Number(btn.dataset.dlvPreset || 0);
+      const input = document.getElementById("pos-delivery-fee");
+      if (input) input.value = String(posDeliveryFee);
+      renderPosTicket();
     });
   });
 
@@ -812,7 +901,7 @@
   function formatMesaItemDetails(it) {
     const parts = [];
     if (Array.isArray(it.extras) && it.extras.length > 0) {
-      parts.push("Adic: " + it.extras.map((e) => e.name).join(", "));
+      parts.push("Adic: " + it.extras.map((e) => formatExtraLabel(e)).join(", "));
     }
     if (it.notes && String(it.notes).trim()) {
       parts.push(String(it.notes).trim());
@@ -1287,6 +1376,7 @@
       paymentStatus: "pagado",
       status: "preparando", // Ventas de caja entran directo a cocina
       items: JSON.parse(JSON.stringify(posCart)),
+      deliveryFee: posServiceType === "Delivery" ? Math.max(0, Number(posDeliveryFee || 0)) : 0,
       total,
       cashReceived,
     });
@@ -2020,6 +2110,11 @@
     document.getElementById("cfg-address").value = b.address || "";
     document.getElementById("cfg-hours").value = b.hours || "";
     document.getElementById("cfg-sla").value = b.deliverySla || "";
+    const cfgFee = document.getElementById("cfg-delivery-fee");
+    if (cfgFee) {
+      const fee = Number(b.deliveryFee);
+      cfgFee.value = Number.isFinite(fee) && fee >= 0 ? String(fee) : "3000";
+    }
     document.getElementById("cfg-ig-handle").value = b.instagramHandle || "";
     document.getElementById("cfg-ig-url").value = b.instagramUrl || "";
     document.getElementById("cfg-tt-url").value = b.tiktokUrl || "";
@@ -2086,6 +2181,7 @@
         address: document.getElementById("cfg-address").value.trim(),
         hours: document.getElementById("cfg-hours").value.trim(),
         deliverySla: document.getElementById("cfg-sla").value.trim(),
+        deliveryFee: Math.max(0, Number(document.getElementById("cfg-delivery-fee")?.value ?? 3000) || 0),
         instagramHandle: document.getElementById("cfg-ig-handle").value.trim(),
         instagramUrl: document.getElementById("cfg-ig-url").value.trim(),
         tiktokUrl: document.getElementById("cfg-tt-url").value.trim(),
@@ -2118,6 +2214,7 @@
       });
 
       store.applyThemeColors();
+      posDeliveryFee = getDefaultDeliveryFee();
       hydrateBrand();
       renderAll();
       await store.saveSettingsToApi();
@@ -2170,7 +2267,7 @@
             <span class="t-item-name">${it.qty}x ${esc(it.name)}</span>
             <span class="t-item-price">${formatMoney(Number(it.unitPrice || 0) * Number(it.qty || 1))}</span>
           </div>
-          ${it.extras?.length ? `<div class="t-sub">+ ${it.extras.map((e) => esc(e.name)).join(", ")}</div>` : ""}
+          ${it.extras?.length ? `<div class="t-sub">+ ${it.extras.map((e) => esc(formatExtraLabel(e))).join(", ")}</div>` : ""}
           ${it.notes ? `<div class="t-sub">Nota: ${esc(it.notes)}</div>` : ""}
         `
         )

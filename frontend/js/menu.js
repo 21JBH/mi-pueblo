@@ -49,7 +49,12 @@
   let editingCartIndex = null;
   let modalQty = 1;
   let selectedCreams = new Set();
-  let selectedExtras = new Set();
+  let selectedExtras = new Map(); // extraId -> qty (1..20)
+
+  function formatExtraLabel(ex) {
+    const q = Number(ex?.qty || 1);
+    return q > 1 ? `${q}x ${ex.name}` : ex.name;
+  }
 
   function loadCart() {
     try {
@@ -423,14 +428,18 @@
       const existing = cart[cartIndex];
       modalQty = existing.qty;
       selectedCreams = new Set(existing.creams);
-      selectedExtras = new Set(existing.extras.map((e) => e.id));
+      selectedExtras = new Map();
+      (existing.extras || []).forEach((e) => {
+        const q = Math.max(1, Number(e.qty || 1));
+        selectedExtras.set(e.id, (selectedExtras.get(e.id) || 0) + q);
+      });
       selectedFlavors = new Set(existing.flavors || []);
       notesInput.value = existing.rawNotes !== undefined ? existing.rawNotes : existing.notes || "";
       modalSubmitLabel.textContent = "GUARDAR CAMBIOS";
     } else {
       modalQty = 1;
       selectedCreams = new Set();
-      selectedExtras = new Set();
+      selectedExtras = new Map();
       selectedFlavors = new Set();
       notesInput.value = "";
       modalSubmitLabel.textContent = "AGREGAR";
@@ -499,24 +508,54 @@
     if (modalProduct?.hasExtras) {
       extrasGrid.innerHTML = cfg.extras
         .map((ex) => {
-          const isSel = selectedExtras.has(ex.id);
+          const qty = selectedExtras.get(ex.id) || 0;
+          const isSel = qty > 0;
           return `
-            <button type="button" class="option-chip ${isSel ? "selected" : ""}" data-extra-id="${ex.id}">
+            <div class="option-chip ${isSel ? "selected" : ""}" data-extra-card="${ex.id}">
               <div>
                 <span class="option-chip-name">${ex.name}</span>
                 <span class="option-chip-price">+${formatMoney(ex.price)}</span>
               </div>
-              <span class="option-check">${isSel ? "✓" : ""}</span>
-            </button>
+              <div class="extra-stepper">
+                <button type="button" data-extra-dec="${ex.id}" aria-label="Restar ${ex.name}">−</button>
+                <span>${qty}</span>
+                <button type="button" data-extra-inc="${ex.id}" aria-label="Sumar ${ex.name}">+</button>
+              </div>
+            </div>
           `;
         })
         .join("");
 
-      extrasGrid.querySelectorAll("[data-extra-id]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const id = btn.dataset.extraId;
-          if (selectedExtras.has(id)) selectedExtras.delete(id);
-          else selectedExtras.add(id);
+      extrasGrid.querySelectorAll("[data-extra-card]").forEach((card) => {
+        card.addEventListener("click", (ev) => {
+          if (ev.target.closest(".extra-stepper")) return;
+          const id = card.dataset.extraCard;
+          if ((selectedExtras.get(id) || 0) === 0) {
+            selectedExtras.set(id, 1);
+            renderModalOptions();
+            updateModalFooterTotal();
+          }
+        });
+      });
+
+      extrasGrid.querySelectorAll("[data-extra-dec]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const id = btn.dataset.extraDec;
+          const cur = selectedExtras.get(id) || 0;
+          if (cur <= 1) selectedExtras.delete(id);
+          else selectedExtras.set(id, cur - 1);
+          renderModalOptions();
+          updateModalFooterTotal();
+        });
+      });
+
+      extrasGrid.querySelectorAll("[data-extra-inc]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const id = btn.dataset.extraInc;
+          const cur = selectedExtras.get(id) || 0;
+          selectedExtras.set(id, Math.min(20, cur + 1));
           renderModalOptions();
           updateModalFooterTotal();
         });
@@ -527,9 +566,9 @@
   function computeModalUnitPrice() {
     if (!modalProduct) return 0;
     let unit = modalProduct.price;
-    selectedExtras.forEach((id) => {
+    selectedExtras.forEach((exQty, id) => {
       const ex = cfg.extras.find((e) => e.id === id);
-      if (ex) unit += ex.price;
+      if (ex && exQty > 0) unit += ex.price * exQty;
     });
     return unit;
   }
@@ -565,7 +604,9 @@
 
   document.getElementById("modal-submit-btn")?.addEventListener("click", () => {
     if (!modalProduct) return;
-    const chosenExtras = cfg.extras.filter((e) => selectedExtras.has(e.id));
+    const chosenExtras = cfg.extras
+      .filter((e) => (selectedExtras.get(e.id) || 0) > 0)
+      .map((e) => ({ ...e, qty: selectedExtras.get(e.id) }));
     const chosenFlavors = Array.from(selectedFlavors);
     const rawNotes = notesInput.value.trim();
     const combinedNotes = [
@@ -658,7 +699,7 @@
           item.creams.length > 0 ? `Cremas: ${item.creams.join(", ")}` : "";
         const extrasText =
           item.extras.length > 0
-            ? `+ Extras: ${item.extras.map((e) => e.name).join(", ")}`
+            ? `+ Extras: ${item.extras.map((e) => formatExtraLabel(e)).join(", ")}`
             : "";
         const notesText = item.notes ? `Nota: "${escHtml(item.notes)}"` : "";
 
@@ -769,7 +810,7 @@
 
           <div class="summary-pills">
             ${item.creams.map((c) => `<span class="pill-cream">${c}</span>`).join("")}
-            ${item.extras.map((e) => `<span class="pill-extra">+ Extra ${e.name}</span>`).join("")}
+            ${item.extras.map((e) => `<span class="pill-extra">+ Extra ${formatExtraLabel(e)}</span>`).join("")}
             ${item.notes ? `<span class="pill-cream">📝 ${escHtml(item.notes)}</span>` : ""}
           </div>
 
@@ -1150,7 +1191,7 @@
       );
       if (item.creams.length) lines.push(`   • Cremas: ${item.creams.join(", ")}`);
       if (item.extras.length) {
-        lines.push(`   • Extras: ${item.extras.map((e) => e.name).join(", ")}`);
+        lines.push(`   • Extras: ${item.extras.map((e) => formatExtraLabel(e)).join(", ")}`);
       }
       if (item.notes) lines.push(`   • Nota: ${item.notes}`);
     });

@@ -33,6 +33,7 @@ public class Order {
   private String status = "nuevo"; // "nuevo" | "preparando" | "listo" | "entregado" | "cancelado"
 
   private List<OrderItem> items = new ArrayList<>();
+  private Double deliveryFee;
   private double total;
   private double cashReceived;
   private String notes;
@@ -41,6 +42,7 @@ public class Order {
     private String id;
     private String name;
     private double price;
+    private int qty = 1;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -48,6 +50,8 @@ public class Order {
     public void setName(String name) { this.name = name; }
     public double getPrice() { return price; }
     public void setPrice(double price) { this.price = price; }
+    public int getQty() { return qty > 0 ? qty : 1; }
+    public void setQty(int qty) { this.qty = qty > 0 ? qty : 1; }
   }
 
   public static class OrderItem {
@@ -103,6 +107,8 @@ public class Order {
   public void setStatus(String status) { this.status = status; }
   public List<OrderItem> getItems() { return items; }
   public void setItems(List<OrderItem> items) { this.items = items; }
+  public Double getDeliveryFee() { return deliveryFee; }
+  public void setDeliveryFee(Double deliveryFee) { this.deliveryFee = deliveryFee; }
   public double getTotal() { return total; }
   public void setTotal(double total) { this.total = total; }
   public double getCashReceived() { return cashReceived; }
