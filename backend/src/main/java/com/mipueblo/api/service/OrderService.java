@@ -8,11 +8,14 @@ import com.mipueblo.api.repository.OrderRepository;
 import com.mipueblo.api.repository.ProductRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,6 +43,8 @@ public class OrderService {
   private final OmsStreamService streamService;
   private final AtomicLong seq;
 
+  private static final Pattern ORD_ID_PATTERN = Pattern.compile("^ORD-(\\d+)$");
+
   public OrderService(
       OrderRepository orderRepo,
       ProductRepository productRepo,
@@ -49,7 +54,29 @@ public class OrderService {
     this.productRepo = productRepo;
     this.configRepo = configRepo;
     this.streamService = streamService;
-    this.seq = new AtomicLong(100 + orderRepo.count());
+    long maxNumericId = 0;
+    for (Order o : orderRepo.findAll()) {
+      if (o.getId() != null) {
+        Matcher m = ORD_ID_PATTERN.matcher(o.getId().trim());
+        if (m.matches()) {
+          try {
+            long val = Long.parseLong(m.group(1));
+            if (val > maxNumericId) maxNumericId = val;
+          } catch (NumberFormatException ignored) {
+            // ignore out-of-range id
+          }
+        }
+      }
+    }
+    this.seq = new AtomicLong(Math.max(100 + orderRepo.count(), maxNumericId));
+  }
+
+  private String nextOrderId() {
+    String candidate;
+    do {
+      candidate = String.format("ORD-%04d", seq.incrementAndGet());
+    } while (orderRepo.existsById(candidate));
+    return candidate;
   }
 
   private double getConfiguredDeliveryFee() {
@@ -190,7 +217,7 @@ public class OrderService {
       }
     }
 
-    incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
+    incoming.setId(nextOrderId());
     incoming.setCreatedAt(Instant.now());
     incoming.setSource("Carta Digital");
     if (!"Para llevar".equalsIgnoreCase(incoming.getServiceType())) {
@@ -238,7 +265,7 @@ public class OrderService {
   }
 
   public Order createPosOrder(Order incoming) {
-    incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
+    incoming.setId(nextOrderId());
     incoming.setCreatedAt(Instant.now());
     incoming.setSource("POS Caja");
     if (incoming.getPaymentStatus() == null || incoming.getPaymentStatus().isBlank()) {
@@ -268,9 +295,14 @@ public class OrderService {
   public Optional<Order> getOpenTableOrder(String rawTable) {
     if (rawTable == null || rawTable.isBlank()) return Optional.empty();
     String tableLabel = normalizeTableLabel(rawTable);
-    String regex = "^" + java.util.regex.Pattern.quote(tableLabel) + "$";
-    return orderRepo.findOpenTableOrders("Salón", regex, "abierta").stream()
-        .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+    return orderRepo.findActiveTableOrders("Salón", "abierta").stream()
+        .filter(o -> !"cancelado".equalsIgnoreCase(o.getStatus()))
+        .filter(
+            o ->
+                o.getTableOrAddress() != null
+                    && !o.getTableOrAddress().isBlank()
+                    && normalizeTableLabel(o.getTableOrAddress()).equalsIgnoreCase(tableLabel))
+        .sorted(Comparator.comparing(Order::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
         .findFirst();
   }
 
@@ -318,6 +350,11 @@ public class OrderService {
         String prev = existing.getNotes() != null ? existing.getNotes().trim() : "";
         existing.setNotes(prev.isBlank() ? notes : trimMax(prev + " | " + notes, 250));
       }
+      if ("entregado".equalsIgnoreCase(existing.getStatus())
+          || "listo".equalsIgnoreCase(existing.getStatus())
+          || "cancelado".equalsIgnoreCase(existing.getStatus())) {
+        existing.setStatus("nuevo");
+      }
       existing.setPaymentMethod("Cuenta Abierta");
       existing.setPaymentStatus("abierta");
       existing.setTotal(recalculateOrderTotal(existing, false));
@@ -328,7 +365,7 @@ public class OrderService {
       return saved;
     }
 
-    incoming.setId(String.format("ORD-%04d", seq.incrementAndGet()));
+    incoming.setId(nextOrderId());
     incoming.setCreatedAt(Instant.now());
     incoming.setSource("Mesas");
     incoming.setServiceType("Salón");
@@ -412,6 +449,10 @@ public class OrderService {
     }
     Order existing = orderRepo.findById(orderId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido no encontrado"));
+    if ("cancelado".equalsIgnoreCase(newStatus)
+        && "abierta".equalsIgnoreCase(existing.getPaymentStatus())) {
+      existing.setPaymentStatus("cerrada");
+    }
     existing.setStatus(newStatus);
     existing.setUpdatedAt(Instant.now());
     Order saved = orderRepo.save(existing);

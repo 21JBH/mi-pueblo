@@ -82,7 +82,7 @@ window.AppStore = (function () {
     headers["X-Client-Token"] = getClientToken();
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs || 6000);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs || 15000);
     try {
       const res = await fetch(`${getApiBase()}${path}`, {
         ...options,
@@ -713,6 +713,9 @@ window.AppStore = (function () {
           createOrder(saved);
           return saved;
         }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error("Sesión expirada. Vuelve a iniciar sesión.");
+        }
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.message || errData.error || "No se pudo agregar a la mesa.");
       } catch (err) {
@@ -758,6 +761,9 @@ window.AppStore = (function () {
           const saved = await res.json();
           createOrder(saved);
           return saved;
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error("Sesión expirada. Vuelve a iniciar sesión.");
         }
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.message || errData.error || "No se pudo actualizar la cuenta de la mesa.");
@@ -805,6 +811,9 @@ window.AppStore = (function () {
           const saved = await res.json();
           createOrder(saved);
           return saved;
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error("Sesión expirada. Vuelve a iniciar sesión.");
         }
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.message || errData.error || "No se pudo cobrar y cerrar la cuenta.");
@@ -1119,6 +1128,7 @@ window.AppStore = (function () {
     renameQrTable,
     deleteQrTable,
     getOpenTableOrders,
+    normalizeTableLabel,
     fetchOpenTableOrder,
     submitTableOrder,
     submitTableQrOrder: submitTableOrder,

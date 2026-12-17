@@ -13,4 +13,7 @@ public interface OrderRepository extends MongoRepository<Order, String> {
 
   @Query("{ 'serviceType': ?0, 'tableOrAddress': { $regex: ?1, $options: 'i' }, 'paymentStatus': ?2 }")
   List<Order> findOpenTableOrders(String serviceType, String exactTableRegex, String paymentStatus);
+
+  @Query("{ 'serviceType': ?0, 'paymentStatus': ?1, 'status': { $ne: 'cancelado' } }")
+  List<Order> findActiveTableOrders(String serviceType, String paymentStatus);
 }

@@ -560,10 +560,14 @@
   }
 
   document.getElementById("pos-custom-close")?.addEventListener("click", () => {
+    posModalState.targetMesa = null;
     posCustomModal?.classList.remove("open");
   });
   posCustomModal?.addEventListener("click", (e) => {
-    if (e.target === posCustomModal) posCustomModal.classList.remove("open");
+    if (e.target === posCustomModal) {
+      posModalState.targetMesa = null;
+      posCustomModal.classList.remove("open");
+    }
   });
   document.getElementById("pos-custom-qty-minus")?.addEventListener("click", () => {
     if (posModalState.qty > 1) {
@@ -898,6 +902,12 @@
   let activeMesaPayOrderId = null;
   let activeMesaPayMethod = "Efectivo";
 
+  function normTable(name) {
+    return store.normalizeTableLabel
+      ? store.normalizeTableLabel(name).toLowerCase()
+      : String(name || "").trim().toLowerCase();
+  }
+
   function formatMesaItemDetails(it) {
     const parts = [];
     if (Array.isArray(it.extras) && it.extras.length > 0) {
@@ -953,7 +963,7 @@
 
     const openTabs = store.getOpenTableOrders ? store.getOpenTableOrders() : [];
     const currentTab = openTabs.find(
-      (o) => String(o.tableOrAddress || "").toLowerCase() === activeMesaAddTarget.toLowerCase()
+      (o) => normTable(o.tableOrAddress) === normTable(activeMesaAddTarget)
     );
     if (totalBadge) {
       totalBadge.textContent = currentTab
@@ -1209,7 +1219,7 @@
     grid.innerHTML = tables
       .map((t) => {
         const openOrder = openTabs.find(
-          (o) => String(o.tableOrAddress || "").toLowerCase() === t.name.toLowerCase()
+          (o) => normTable(o.tableOrAddress) === normTable(t.name)
         );
         const isBusy = Boolean(openOrder);
         return `
